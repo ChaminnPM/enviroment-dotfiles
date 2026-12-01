@@ -211,9 +211,45 @@ EOF
 # Antes solo avisaba del mismatch; con el selector y set-theme la escritura es
 # parte de aplicar el tema. Nunca crea el archivo si no existe y jamas escribe
 # JSON que no parseo (se deja el original intacto).
+# Capa gestionada "opencode": cli.json (theme.name/mode) + espejo de los
+# themes/*.json del repo en las copias WSL y Windows (dracula.json,
+# jade-crane-dark.json y osaka-jade.json pintan background.base =
+# "transparent" para que OpenCode use el fondo real del terminal, como el
+# theme "terminal" de herdr). Los theme JSON son estrictos (sin comentarios),
+# asi que la marca "gestionado" es el propio repo: si el destino difiere, se
+# respalda (dotfiles_backup) y se reescribe desde el repo.
+_sync_opencode_themes() {
+  local dir="$1" src="$REPO_DIR/config/opencode/themes" f d changed=0
+  [ -d "$src" ] || return 0
+  # Solo donde ya hay config OpenCode (el directorio base); themes/ se crea
+  # si falta, porque opencode lo lee tal cual desde ~/.config/opencode/themes.
+  if [ ! -d "${dir%/}" ]; then
+    [ -d "$(dirname "${dir%/}")" ] || return 0
+    mkdir -p "$dir" || return 0
+  fi
+  for f in "$src"/*.json; do
+    [ -f "$f" ] || continue
+    d="$dir/$(basename "$f")"
+    cmp -s "$f" "$d" && continue
+    dotfiles_backup "$d" || return 1
+    cp -p "$f" "$d" || return 1
+    changed=1
+  done
+  if [ "$changed" = "1" ]; then
+    printf '##log OpenCode themes/*.json sincronizados (fondo transparente) en %s\n' "$dir"
+  fi
+  return 0
+}
+
 check_opencode() {
   local cli="$OPENCODE_DIR/cli.json"
   [ -f "$cli" ] || return 0
+  _sync_opencode_themes "$OPENCODE_DIR/themes" || true
+  local wdir wthemes
+  wdir="$(theme_windows_user_dir 2>/dev/null || true)"
+  wthemes="${wdir:+$wdir/.config/opencode/themes}"
+  [ -n "$wthemes" ] && _sync_opencode_themes "$wthemes" || true
+  export THEME_LAYER_OPENCODE="$cli"
   command -v python3 >/dev/null 2>&1 || {
     printf '##warn python3 no disponible; no se pudo actualizar %s\n' "$cli"
     return 0

@@ -434,11 +434,42 @@ function Invoke-NvimTheme {
 
 # --- OpenCode: escribir el tema en el cli.json instalado ---------------------
 # Espejo de check_opencode en apply-theme.sh: antes solo avisaba. No crea el
-# archivo y no escribe sobre JSON que no parsea.
+# archivo y no escribe sobre JSON que no parsea. Ademas sincroniza los
+# themes/*.json del repo (bg "transparent" = fondo real del terminal, igual
+# que el theme "terminal" de herdr); los JSON de tema no admiten comentarios,
+# asi que la marca de gestion es el repo: destino distinto -> backup + copia.
+function Sync-OpenCodeThemes {
+    param([string]$Repo, [string]$ThemesDir)
+    $src = Join-DotfilesPath -Base $Repo -Child 'config/opencode/themes'
+    if (-not (Test-Path -LiteralPath $src)) { return }
+    if (-not (Test-Path -LiteralPath $ThemesDir)) {
+        $base = Split-Path -Parent $ThemesDir
+        if (-not (Test-Path -LiteralPath $base)) { return }
+        New-Item -ItemType Directory -Force -Path $ThemesDir | Out-Null
+    }
+    $changed = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath $src -Filter '*.json' -File)) {
+        $dst = Join-Path $ThemesDir $f.Name
+        $same = $false
+        if (Test-Path -LiteralPath $dst) {
+            $same = (Get-FileHash -Path $f.FullName).Hash -eq (Get-FileHash -Path $dst).Hash
+        }
+        if ($same) { continue }
+        $null = Backup-DotfilesFile -Path $dst
+        Copy-Item -LiteralPath $f.FullName -Destination $dst -Force
+        $changed = 1
+    }
+    if ($changed) {
+        Write-UiStepLog "OpenCode themes sincronizados (fondo transparente) en $ThemesDir"
+    }
+}
+
 function Set-OpenCodeTheme {
-    param([hashtable]$Theme, [hashtable]$Paths)
+    param([hashtable]$Theme, [hashtable]$Paths, [string]$RepoDir = $env:REPO_DIR)
     $cli = Join-Path $Paths.OpenCodeDir 'cli.json'
     if (-not (Test-Path -LiteralPath $cli)) { return $true }
+    $env:THEME_LAYER_OPENCODE = $cli
+    Sync-OpenCodeThemes -Repo $RepoDir -ThemesDir (Join-Path $Paths.OpenCodeDir 'themes')
     $data = Read-DotfilesJson -Path $cli -AsHashtable
     if ($null -eq $data) {
         Write-UiWarn "No se pudo analizar $cli (JSON invalido); no se toco"
@@ -521,7 +552,7 @@ if (-not $onlyOne) {
     Invoke-LazygitTheme -Theme $theme -Paths $Paths -RepoDir $RepoDir
     Invoke-HerdrTheme -Theme $theme -Paths $Paths
     Invoke-NvimTheme -Theme $theme -Paths $Paths -RepoDir $RepoDir
-    if (-not (Set-OpenCodeTheme -Theme $theme -Paths $Paths)) { $rc = 1 }
+    if (-not (Set-OpenCodeTheme -Theme $theme -Paths $Paths -RepoDir $RepoDir)) { $rc = 1 }
     $null = Write-DotfilesThemeManifest -Theme $theme
     Write-UiStepLog "Tema $($theme.THEME_NAME) aplicado (fuente $($theme.THEME_FONT_FAMILY))"
 }

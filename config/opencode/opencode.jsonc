@@ -1,7 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    "@arandevcode/opencode-quota-extended",
+    // El sidebar de cotas de "opencode-quota-extended" queda desactivado por
+    // defecto (instalaciones nuevas): mostraba tarjetas rezagadas cuando la
+    // maquina no tiene logins de providers. Es opcional por maquina; quien
+    // quiera el sidebar y el generador de snapshots de /quota lo agrega en su
+    // copia local de ~/.config/opencode/opencode.jsonc (ver README).
     "@raultov/opencode-antigravity-v2",
     "./plugins/google-quota",
     "@dietrichgebert/ponytail"

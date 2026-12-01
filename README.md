@@ -124,7 +124,8 @@ Una vez instalado, `set-theme` (wrapper en `~/.local/bin`, lo instala el paso
 set-theme --list                # temas con swatch truecolor (marca el activo)
 set-theme osaka-jade            # aplica: bashrc, alacritty, git, lazygit,
                                 # herdr, nvim (bamboo.lua), tmux, fastfetch,
-                                # yazi, btop, cli.json x3 y,
+                                # yazi, btop, cli.json x3, themes opencode
+                                # (bg transparent) y,
                                 # desde WSL, Windows nativo via apply-theme.ps1
 set-theme dracula --no-windows  # sin tocar /mnt/c ni powershell.exe
 set-theme osaka-jade --no-reload # sin recarga en vivo de tmux/herdr
@@ -155,7 +156,18 @@ rutas en `~/.config/enviroment-dotfiles/theme.json`, campo `layers`):
 | fastfetch | `~/.config/fastfetch/config.jsonc` | migracion unica con backup lateral |
 | yazi | `~/.config/yazi/theme.toml` | migracion unica con backup lateral |
 | btop | `~/.config/btop/themes/<tema>.theme` + linea `color_theme` de `btop.conf` | se conservan los themes de otros temas |
-| Alacritty / WT / OpenCode | `alacritty.toml`, esquema WT, `cli.json` x3 | |
+| Alacritty / WT / OpenCode | `alacritty.toml`, esquema WT, `cli.json` x3 + espejo de `config/opencode/themes/*.json` a `~/.config/opencode/themes` (WSL y copia Windows) | los themes fijan `background.base: "transparent"`: OpenCode usa el fondo real de la terminal (WT/Alacritty), como el theme `terminal` de herdr; `themes/dracula.json` existe SOLO para eso (el built-in no admite fondo transparente) y pisa al built-in homonimo porque los archivos de `themes/` tienen prioridad sobre los embebidos |
+
+En OpenCode, el panel `/quota` (`plugins/google-quota`) lee los colores del
+tema activo via la API del TUI (`theme.current`: `accent`, `textMuted`,
+`backgroundPanel`, `success/warning/error`; los hex del archivo son ultimo
+recurso), asi que sus bordes siguen a `set-theme` sin capa extra. El plugin
+`@arandevcode/opencode-quota-extended` —el sidebar derecho de tarjetas de
+cota, que ademas genera el snapshot que lee `/quota`— NO va en el repo base:
+en Windows mostraba tarjetas rezagadas ("00") sin logins. Es opcional por
+maquina: quien lo quiera, que lo agregue a su `~/.config/opencode/opencode.jsonc`
+(en WSL esta puesto, con comentario en el archivo; ojo, `sync.sh push` sube
+esa copia tal cual — revisar el diff antes de pushear).
 
 Tokens de rol (ademas de la paleta base en `config/theme/*.env`):
 

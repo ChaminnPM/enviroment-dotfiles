@@ -142,7 +142,12 @@ del perfil (espejo de la funcion bash). `apply-theme.sh` gestiona ademas las cap
 (`~/.config/tmux/dotfiles-theme.conf` + linea `source-file` en `tmux.conf`),
 fastfetch (`config.jsonc`), yazi (`theme.toml`) y btop
 (`themes/<tema>.theme` + linea `color_theme`): primera corrida migra configs
-viejas sin header con backup lateral `.bak-YYYYMMDD`. Falta dircolors de
+viejas sin header con backup lateral `.bak-YYYYMMDD`. Desde 2026-11-30 la capa
+`opencode` del manifiesto cubre tambien el espejo de `config/opencode/themes/*.json`
+(WSL + copia Windows) con `background.base: "transparent"`: el TUI pinta con el
+fondo real de la terminal, como herdr; `themes/dracula.json` volvio al repo
+unicamente porque el built-in no permite fondo transparente y un archivo homonimo
+en `themes/` lo pisa. Falta dircolors de
 osaka-jade a proposito (`config/theme/osaka-jade.dircolors` no existe aun).
 `tests/theme-doctor.sh` reporta hex de temas no activos u huerfanos en las
 capas vivas.

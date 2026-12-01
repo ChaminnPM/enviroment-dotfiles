@@ -46,10 +46,32 @@ function bar(percent: number): string {
   return "█".repeat(filled) + "░".repeat(20 - filled)
 }
 
-function colorFor(percent: number, theme: any): string {
-  if (percent >= 50) return theme?.status?.success ?? "#50fa7b"
-  if (percent >= 25) return theme?.status?.warning ?? "#f1fa8c"
-  return theme?.status?.danger ?? "#ff5555"
+// Colores del TEMA ACTIVO. OpenCode 2.x expone el tema resuelto en
+// api.theme.current con claves planas (accent, text, textMuted,
+// backgroundPanel, success, warning, error: ver @opencode-ai/plugin/tui,
+// TuiThemeCurrent). Se aceptan tambien las rutas anidadas del formato de
+// theme JSON anterior (action.primary.base, status.success, ...) y los hex
+// fijos son ultimo recurso, solo si el TUI no expone el tema.
+function themeTokens(raw: any) {
+  const flat = raw?.current ?? {}
+  const legacy = raw ?? {}
+  return {
+    text: flat.text ?? legacy?.text?.base ?? "#f8f8f2",
+    muted: flat.textMuted ?? legacy?.text?.muted ?? "#6272a4",
+    accent: flat.accent ?? legacy?.action?.primary?.base ?? "#bd93f9",
+    panel:
+      flat.backgroundPanel ?? legacy?.background?.raised?.base ?? "#282a36",
+    success: flat.success ?? legacy?.status?.success ?? "#50fa7b",
+    warning: flat.warning ?? legacy?.status?.warning ?? "#f1fa8c",
+    danger: flat.error ?? legacy?.status?.danger ?? "#ff5555",
+  }
+}
+type ThemeTokens = ReturnType<typeof themeTokens>
+
+function colorFor(percent: number, tk: ThemeTokens) {
+  if (percent >= 50) return tk.success
+  if (percent >= 25) return tk.warning
+  return tk.danger
 }
 
 export default Plugin.define({
@@ -72,21 +94,18 @@ export default Plugin.define({
       context.ui.dialog.set({ size: "large", centered: true })
       context.ui.dialog.show(
         () => {
-          const t: any = context.theme
+          const tk = themeTokens(context.theme)
           const providers = () => snapshot().providers
           const statusColor = (status: string) => {
-            if (status === "ok") return t?.status?.success ?? "#50fa7b"
-            if (status === "stale") return t?.status?.warning ?? "#f1fa8c"
-            if (status === "error") return t?.status?.danger ?? "#ff5555"
-            return t?.text?.muted ?? "#6272a4"
+            if (status === "ok") return tk.success
+            if (status === "stale") return tk.warning
+            if (status === "error") return tk.danger
+            return tk.muted
           }
-          const textColor = t?.text?.base ?? "#f8f8f2"
-          const mutedColor = t?.text?.muted ?? "#6272a4"
-          const accentColor = t?.action?.primary?.base ?? "#bd93f9"
-          const panelColor =
-            t?.background?.raised?.base ??
-            t?.background?.panel?.base ??
-            "#282a36"
+          const textColor = tk.text
+          const mutedColor = tk.muted
+          const accentColor = tk.accent
+          const panelColor = tk.panel
 
           return (
             <box
@@ -130,11 +149,11 @@ export default Plugin.define({
                           <text fg={mutedColor} width={11}>
                             {window.label}
                           </text>
-                          <text fg={colorFor(window.percentRemaining, t)}>
+                          <text fg={colorFor(window.percentRemaining, tk)}>
                             {bar(window.percentRemaining)}
                           </text>
                           <text
-                            fg={colorFor(window.percentRemaining, t)}
+                            fg={colorFor(window.percentRemaining, tk)}
                             width={4}
                           >
                             {String(Math.round(window.percentRemaining)).padStart(3)}%

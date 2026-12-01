@@ -65,7 +65,8 @@ add_file() {
 }
 
 SCAN_FILES=()
-for root in "$HOME/.config" "$(theme_windows_user_dir 2>/dev/null || true)"; do
+wdir="$(theme_windows_user_dir 2>/dev/null || true)"
+for root in "$HOME/.config" "${wdir:+$wdir/.config}"; do
   [ -n "$root" ] && [ -d "$root" ] || continue
   add_file "$root/tmux/dotfiles-theme.conf"
   add_file "$root/fastfetch/config.jsonc"
@@ -90,7 +91,6 @@ for root in "$HOME/.config" "$(theme_windows_user_dir 2>/dev/null || true)"; do
   fi
 done
 # lazygit y alacritty nativos de Windows viven en %AppData%, no en .config.
-wdir="$(theme_windows_user_dir 2>/dev/null || true)"
 add_file "${wdir:+$wdir/AppData/Roaming/lazygit/config.yml}"
 add_file "${wdir:+$wdir/AppData/Roaming/alacritty/alacritty.toml}"
 

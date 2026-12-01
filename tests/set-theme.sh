@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # tests/set-theme.sh - self-check bash puro (sin framework) del flujo
 # set-theme -> apply-theme (capas lazygit/herdr/nvim, bashrc, manifiesto,
-# cli.json). Corre en un HOME sandbox con una COPIA del repo para no tocar la
-# maquina real (cli.json del repo, /mnt/c). Ver plan quick-theme-switch §6.
+# cli.json, themes opencode con bg transparent y panel /quota temizado).
+# Corre en un HOME sandbox con una COPIA del repo para no tocar la maquina
+# real (cli.json del repo, /mnt/c). Ver plan quick-theme-switch §6.
 set -uo pipefail
 
 SRC_REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -56,7 +57,7 @@ EOF
 printf '{"theme":{"name":"dracula","mode":"dark"}}\n' > "$OPENCODE_DIR/cli.json"
 printf '{"theme":{"name":"dracula","mode":"dark"}}\n' > "$REPO/config/opencode/cli.json"
 # "Copia Windows" simulada: la capa herdr/nvim debe escribir tambien aqui.
-mkdir -p "$WIN_DIR/.config/herdr" "$WIN_DIR/.config/nvim/lua/plugins"
+mkdir -p "$WIN_DIR/.config/herdr" "$WIN_DIR/.config/nvim/lua/plugins" "$WIN_DIR/.config/opencode"
 printf '[theme]\nname = "terminal"\n\n[theme.custom]\naccent = "#000000"\n\n[keys]\nk = 1\n' \
   > "$WIN_DIR/.config/herdr/config.toml"
 
@@ -143,6 +144,23 @@ check "copia Windows herdr gestionada" "grep -qF '>>> dotfiles-theme (herdr)' '$
 check "copia Windows herdr conserva keys" "grep -qF 'k = 1' '$WIN_DIR/.config/herdr/config.toml'"
 check "copia Windows bamboo.lua generada" "grep -qF 'Generado por scripts/apply-theme' '$WIN_DIR/.config/nvim/lua/plugins/bamboo.lua'"
 
+# --- 4a. /quota con tema activo + instalaciones nuevas sin sidebar rezagado --
+QG="$REPO/config/opencode/plugins/google-quota/tui.tsx"
+check "quota lee theme.current (claves planas de OpenCode 2.x: borde=accent del tema)" \
+  "grep -qF 'raw?.current' '$QG' && grep -qE 'accent: *flat\.accent' '$QG'"
+check "quota sin hex fijo como via principal (hex solo tras ??)" \
+  "grep -qE 'fallback|ultimo recurso' '$QG' && ! grep -E 'borderColor=' '$QG' | grep -q '\"#bd93f9\"'"
+check "opencode.jsonc del repo sin el plugin del sidebar rezagado" \
+  "! grep -q '\"@arandevcode' '$REPO/config/opencode/opencode.jsonc'"
+check "themes WSL sincronizados desde el repo (capa opencode)" \
+  "[ -f '$OPENCODE_DIR/themes/jade-crane-dark.json' ] && [ -f '$OPENCODE_DIR/themes/dracula.json' ] && [ -f '$OPENCODE_DIR/themes/osaka-jade.json' ]"
+check "jade sincronizado con background.base transparent" \
+  "python3 -c \"import json,sys; sys.exit(0 if json.load(open('$OPENCODE_DIR/themes/jade-crane-dark.json'))['base']['background']['base']=='transparent' else 1)\""
+check "copia Windows themes sincronizada (bg transparent)" \
+  "python3 -c \"import json,sys; sys.exit(0 if json.load(open('$WIN_DIR/.config/opencode/themes/jade-crane-dark.json'))['base']['background']['base']=='transparent' else 1)\""
+check "manifiesto registra la capa opencode" \
+  "grep -q '\"opencode\"' '$HOME_DIR/.config/enviroment-dotfiles/theme.json'"
+
 # --- 4b. tmux/fastfetch/yazi/btop: migracion unica + generacion (jade) -------
 TODAY="$(date +%Y%m%d)"
 check "tmux dotfiles-theme.conf generado con header" "grep -qF 'Generado por scripts/apply-theme' '$HOME_DIR/.config/tmux/dotfiles-theme.conf'"
@@ -164,6 +182,14 @@ check "bashrc bloque THEME_NAME=dracula" "grep -q \"export THEME_NAME='dracula'\
 check "herdr acento dracula" "grep -q 'accent = \"#bd93f9\"' '$HOME_DIR/.config/herdr/config.toml'"
 check "bamboo.lua bg0 dracula" "grep -qF '\"#282a36\"' '$HOME_DIR/.config/nvim/lua/plugins/bamboo.lua'"
 check "bamboo.lua sin {{ (dracula)" "! grep -q '{{' '$HOME_DIR/.config/nvim/lua/plugins/bamboo.lua'"
+# Punto 3 en dracula: el override themes/dracula.json (fondo = terminal) pisa
+# al built-in homonimo y debe llevar el acento oficial purple.
+check "dracula.json instalado con background.base transparent" \
+  "python3 -c \"import json,sys; sys.exit(0 if json.load(open('$OPENCODE_DIR/themes/dracula.json'))['base']['background']['base']=='transparent' else 1)\""
+check "dracula.json con accent oficial #bd93f9 (hue.purple)" \
+  "grep -qF '\"accent\": \"\$hue.purple\"' '$OPENCODE_DIR/themes/dracula.json' && grep -qF '\"300\": \"#bd93f9\"' '$OPENCODE_DIR/themes/dracula.json'"
+check "dracula.json copiado a la config OpenCode de Windows" \
+  "python3 -c \"import json,sys; sys.exit(0 if json.load(open('$WIN_DIR/.config/opencode/themes/dracula.json'))['base']['background']['base']=='transparent' else 1)\""
 
 # Capas nuevas: en dracula no debe quedar NINGUN hex de jade
 for f in tmux/dotfiles-theme.conf fastfetch/config.jsonc yazi/theme.toml btop/themes/dracula.theme; do
@@ -207,6 +233,8 @@ check "fastfetch: un solo backup lateral" "[ \$(ls -1 '$HOME_DIR/.config/fastfet
 check "yazi: un solo backup lateral" "[ \$(ls -1 '$HOME_DIR/.config/yazi' | grep -c 'theme.toml.bak-') -eq 1 ]"
 check "btop conserva el theme de jade (no se borra)" "[ -f '$HOME_DIR/.config/btop/themes/jade-crane-dark.theme' ]"
 check "btop theme dracula sin tokens sin resolver" "! grep -q '{{' '$HOME_DIR/.config/btop/themes/dracula.theme'"
+check "themes opencode idempotentes: identicos al repo tras la segunda ida" \
+  "(for f in '$REPO'/config/opencode/themes/*.json; do cmp -s \"\$f\" \"$OPENCODE_DIR/themes/\$(basename \"\$f\")\" || exit 1; done)"
 
 # --- 8. recarga en vivo (fakes tmux/herdr) + funcion set-theme del bloque ----
 check "sin servidor: tabla dice nada que recargar (apply1)" \
