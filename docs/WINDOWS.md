@@ -215,9 +215,12 @@ archivo tocado tiene respaldo en `backups/`.
   tema (p. ej. jade sobre `#0b1d17`), la semitransparencia se ve identica al
   escritorio. Prueba diagnostica: cambiar el fondo a un color contrastante y
   mirar si tiñe.
-- Si en otra maquina (GPU AMD ver issues upstream #8978/#7283) el overlay no se
-  pinta, las opciones son: fijar `THEME_ALACRITTY_OPACITY='1.0'` en el `.env`
-  local y relanzar `set-theme`, o usar Windows Terminal + acrylic como host.
+- **Alacritty en Windows usa el fondo SOLIDO del tema**: la capa ps1 fuerza
+  `window.opacity = 1.0` (sin blur la semitransparencia solo muestra el
+  wallpaper crudo). `THEME_ALACRITTY_OPACITY` del `.env` aplica solo a
+  Linux/WSL; para translucidez con desenfoque en Windows, el host es WT con
+  acrylic. En maquinas donde el overlay no se pinta (GPU AMD, issues upstream
+  #8978/#7283) esto ya esta cubierto por defecto.
 
 ## Desinstalar
 

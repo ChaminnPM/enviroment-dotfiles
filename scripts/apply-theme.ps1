@@ -101,6 +101,12 @@ function Invoke-AlacrittyTheme {
     $values['THEME_WSL_DISTRO'] = if ($env:THEME_WSL_DISTRO) { $env:THEME_WSL_DISTRO } else { 'Debian' }
     # wsl.exe expande ~ al home del usuario Linux (--cd '~').
     $values['THEME_WSL_HOME'] = if ($env:THEME_WSL_HOME) { $env:THEME_WSL_HOME } else { '~' }
+    # Alacritty en Windows no tiene blur (window.blur solo macOS/KDE-Wayland):
+    # la semitransparencia deja ver el wallpaper crudo y no aporta nada. Aqui
+    # el fondo del tema va solido; para translucidez con desenfoque el host es
+    # Windows Terminal (useAcrylic/opacity). THEME_ALACRITTY_OPACITY aplica
+    # solo a Linux/WSL.
+    $values['THEME_ALACRITTY_OPACITY'] = '1.0'
 
     $common = Join-DotfilesPath -Base $RepoDir -Child 'config/alacritty/common.toml.tpl'
     $overlay = Join-DotfilesPath -Base $RepoDir -Child 'config/alacritty/windows-wsl.toml.tpl'

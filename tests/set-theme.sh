@@ -171,6 +171,8 @@ check "common.toml.tpl: seccion [window] con token de opacity" \
   "grep -qF '[window]' '$REPO/config/alacritty/common.toml.tpl' && grep -qF 'opacity = {{THEME_ALACRITTY_OPACITY}}' '$REPO/config/alacritty/common.toml.tpl'"
 check "alacritty renderizado: window.opacity=0.7 desde el tema" \
   "grep -qF 'opacity = 0.7' '$HOME_DIR/.config/alacritty/alacritty.toml' && ! grep -q '{{' '$HOME_DIR/.config/alacritty/alacritty.toml'"
+check "apply-theme.ps1: Alacritty Windows fuerza opacity 1.0 (sin blur, fondo solido del tema)" \
+  "grep -qF \"values['THEME_ALACRITTY_OPACITY'] = '1.0'\" '$REPO/scripts/apply-theme.ps1'"
 
 # --- 4d. capas Windows: el tema resuelto goberna TODAS las capas -------------
 # Regresion 2026-11-30: alacritty.toml/perfiles de Windows quedaron en el tema

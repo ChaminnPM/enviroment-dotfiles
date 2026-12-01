@@ -3,7 +3,8 @@
 # Referencia: https://github.com/alacritty/alacritty/blob/master/extra/alacritty.toml
 
 # Transparencia: la opacidad la define el tema (THEME_ALACRITTY_OPACITY,
-# 0.0-1.0). En Linux requiere compositor; sin el suyo, Alacritty la ignora.
+# 0.0-1.0) solo en Linux/WSL; requiere compositor, sin el suyo Alacritty la
+# ignora. En Windows esta capa fuerza 1.0 (sin blur, fondo solido del tema).
 [window]
 opacity = {{THEME_ALACRITTY_OPACITY}}
 
