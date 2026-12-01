@@ -32,6 +32,16 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
+if (-not $RepoDir) { $RepoDir = Split-Path -Parent $PSScriptRoot }
+$env:REPO_DIR = $RepoDir
+$LibDir = [IO.Path]::Combine($RepoDir, 'scripts', 'lib')
+Import-Module (Join-Path $LibDir 'dotfiles.psm1') -Force
+Import-Module (Join-Path $LibDir 'theme.psm1') -Force
+Import-Module (Join-Path $LibDir 'ui.psm1') -Force
+
+# Validar DESPUES de importar ui.psm1: Write-UiError todavia no existia antes
+# del Import-Module y el fallo de un -ThemeEnvFile inexistivo moria con un
+# CommandNotFound en vez del mensaje y rc=1 esperados.
 if ($ThemeEnvFile) {
     if (Test-Path -LiteralPath $ThemeEnvFile -PathType Leaf) {
         $env:THEME_ENV_FILE = $ThemeEnvFile
@@ -41,13 +51,14 @@ if ($ThemeEnvFile) {
     }
 }
 
-if (-not $RepoDir) { $RepoDir = Split-Path -Parent $PSScriptRoot }
-$env:REPO_DIR = $RepoDir
-$LibDir = [IO.Path]::Combine($RepoDir, 'scripts', 'lib')
-Import-Module (Join-Path $LibDir 'dotfiles.psm1') -Force
-Import-Module (Join-Path $LibDir 'theme.psm1') -Force
-Import-Module (Join-Path $LibDir 'ui.psm1') -Force
-
+# Invariantes anti-deriva (incidente 2026-11-30: el registro User congelaba un
+# tema viejo y las capas Windows divergian del -ThemeEnvFile pedido):
+#   1. el tema se resuelve UNA sola vez aqui (Read-DotfilesTheme, que pone
+#      $env:THEME_ENV_FILE -la opcion del parameter- por encima del registro y
+#      del manifiesto);
+#   2. abajo NINGUN Invoke-*Theme vuelve a resolver: todos reciben -Theme y
+#      renderizan desde esa tabla. tests/set-theme.sh y Theme.Tests.ps1 lo
+#      exigen estructuralmente.
 $Paths = Get-DotfilesPaths
 $env:NUI_ENV_FILE = if ($env:NUI_ENV_FILE) { $env:NUI_ENV_FILE } else { $Paths.EnvFile }
 $theme = Read-DotfilesTheme

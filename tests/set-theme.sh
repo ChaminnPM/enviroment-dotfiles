@@ -172,6 +172,47 @@ check "common.toml.tpl: seccion [window] con token de opacity" \
 check "alacritty renderizado: window.opacity=0.7 desde el tema" \
   "grep -qF 'opacity = 0.7' '$HOME_DIR/.config/alacritty/alacritty.toml' && ! grep -q '{{' '$HOME_DIR/.config/alacritty/alacritty.toml'"
 
+# --- 4d. capas Windows: el tema resuelto goberna TODAS las capas -------------
+# Regresion 2026-11-30: alacritty.toml/perfiles de Windows quedaron en el tema
+# viejo (registro User congelado) pese a set-theme con -ThemeEnvFile. Los greps
+# exigen el patron actual: resolver UNA vez arriba y pasar -Theme a cada capa.
+AT="$REPO/scripts/apply-theme.ps1"
+# Lineas de codigo (sin comentarios) que vuelven a resolver el tema: debe ser
+# exactamente el Read-DotfilesTheme inicial; Get-DotfilesThemeEnvFile/registro
+# estan prohibidos dentro del script (solo theme.psm1 los conoce).
+check "ps1: Read-DotfilesTheme se llama una sola vez" \
+  "[ \$(grep -vE '^[[:space:]]*#' '$AT' | grep -c 'Read-DotfilesTheme') -eq 1 ]"
+check "ps1: ninguna capa re-resuelve el tema (ni env ni registro)" \
+  "! grep -vE '^[[:space:]]*#' '$AT' | grep -qE 'Get-DotfilesThemeEnvFile|GetEnvironmentVariable'"
+# Cada llamada a una capa Invoke-*Theme (bloque de ejecucion) pasa -Theme $theme.
+bad_theme_calls="$(grep -E '^[[:space:]]*(if [^{]*)?\{?[[:space:]]*Invoke-(Terminal|Alacritty|Profile|Prompt|Git|Lazygit|Herdr|Nvim)Theme' "$AT" | grep -v -- '-Theme $theme' || true)"
+check "ps1: toda capa Invoke-*Theme recibe -Theme \$theme" "[ -z \"\$bad_theme_calls\" ]"
+
+# Funcional con interop: un entorno con el TEMA CONGELADO en un .env viejo
+# (jade) + -ThemeEnvFile dracula debe generar SIEMPRE dracula. Si alguien
+# elimina el binding parameter->env del ps1, el entorno congelado gana y el
+# header queda jade -> FAIL. PATH viene aislado arriba, asi que powershell.exe
+# se busca por su ruta canonica de Windows; sin WSL el bloque se omite.
+PSW="$(command -v powershell.exe 2>/dev/null || true)"
+[ -z "$PSW" ] && [ -x /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe ] && \
+  PSW=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
+if [ -n "$PSW" ] && command -v wslpath >/dev/null 2>&1; then
+  WSB="$WORK/win-sb"; mkdir -p "$WSB/home/.config" "$WSB/appdata"
+  cp "$REPO/config/theme/jade-crane-dark.env" "$WSB/old.env"
+  cp "$REPO/config/theme/dracula.env" "$WSB/new.env"
+  W_OLD="$(wslpath -w "$WSB/old.env")"; W_NEW="$(wslpath -w "$WSB/new.env")"
+  W_HOME="$(wslpath -w "$WSB/home")"; W_APP="$(wslpath -w "$WSB/appdata")"
+  W_PS1="$(wslpath -w "$REPO/scripts/apply-theme.ps1")"; W_REPO="$(wslpath -w "$REPO")"
+  # OJO: WSL no re-exporta el entorno Linux al hijo interop (lo documenta el
+  # propio apply-theme.ps1); las variables se fijan DENTRO del wrapper -Command,
+  # igual que make la corrida real de set-theme.sh con -ThemeEnvFile.
+  pout="$("$PSW" -NoProfile -ExecutionPolicy Bypass -Command \
+    "\$env:DOTFILES_HOME='$W_HOME'; \$env:DOTFILES_APPDATA='$W_APP'; \$env:DOTFILES_LOCALAPPDATA='$W_HOME\AppData\Local'; \$env:THEME_ENV_FILE='$W_OLD'; & '$W_PS1' -RepoDir '$W_REPO' -ThemeEnvFile '$W_NEW' -Alacritty; exit \$LASTEXITCODE" 2>&1)"
+  prc=$?
+  check "ps1 interop: -ThemeEnvFile gana al THEME_ENV_FILE congelado (rc=$prc)" \
+    "grep -qF '# Tema: dracula' '$WSB/appdata/alacritty/alacritty.toml' && ! grep -qF '#0b1d17' '$WSB/appdata/alacritty/alacritty.toml'"
+fi
+
 # --- 4a. /quota con tema activo + instalaciones nuevas sin sidebar rezagado --
 QG="$REPO/config/opencode/plugins/google-quota/tui.tsx"
 check "quota lee theme.current (claves planas de OpenCode 2.x: borde=accent del tema)" \

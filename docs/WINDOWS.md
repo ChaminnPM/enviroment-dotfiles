@@ -195,6 +195,30 @@ reescanean fuentes: relanza `-Only "Fuente"` y abre una ventana nueva.
 **El instalador se corto a mitad.** Relanzalo: los pasos son idempotentes y cada
 archivo tocado tiene respaldo en `backups/`.
 
+## Transparencia del terminal (WT vs Alacritty)
+
+- **Windows Terminal es el host recomendado** en Windows nativo: `useAcrylic` +
+  `opacity` del tema dan el fondo translucido CON desenfoque (acrylic propio de
+  Windows).
+- **Alacritty en Windows NO puede igualarlo**: `window.blur` esta documentado
+  (man alacritty 0.17.0) solo para macOS/KDE-Wayland; no hay blur en Windows y
+  no hay hack soportado. Lo maximo alcanzable es semitransparencia SIN blur.
+- Medido el 2026-12-01 en el host (Intel UHD Graphics, Alacritty 0.17.0,
+  `alacritty -vv` + captura de pixeles con ventana de prueba de fondo
+  `#ff0000`): el log muestra `supports_transparency: Some(false)`
+  (`buffer_type: Rgb`, WGL) pero el compositor de Windows SI aplica el alpha:
+  maximizado y windowed dan overlay semitransparente real (pixel medido
+  consistente con `0.7*fondo + 0.3*detrás`). `debug.prefer_egl=true` no cambia
+  el contexto elegido (mismo `Picked GL Config`), asi que no se agrega token
+  para ello.
+- Ojo con la illusion de "opacidad nula": si el wallpaper es de la paleta del
+  tema (p. ej. jade sobre `#0b1d17`), la semitransparencia se ve identica al
+  escritorio. Prueba diagnostica: cambiar el fondo a un color contrastante y
+  mirar si tiñe.
+- Si en otra maquina (GPU AMD ver issues upstream #8978/#7283) el overlay no se
+  pinta, las opciones son: fijar `THEME_ALACRITTY_OPACITY='1.0'` en el `.env`
+  local y relanzar `set-theme`, o usar Windows Terminal + acrylic como host.
+
 ## Desinstalar
 
 No hay desinstalador automatico. Para revertir:

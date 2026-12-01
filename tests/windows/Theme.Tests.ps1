@@ -432,3 +432,68 @@ Describe 'Tema del prompt (oh-my-posh)' {
         Test-Path -LiteralPath $f | Should -BeTrue
     }
 }
+
+Describe 'Propagacion del tema en apply-theme.ps1 (regresion 2026-11-30)' {
+    # Deriva real: alacritty.toml y los perfiles de Windows quedaron en el tema
+    # viejo (registro/entorno congelado del hijo interop) pese a -ThemeEnvFile.
+    # Estos checks exigen el patron actual: el script resuelve el tema UNA vez
+    # al inicio y pasa -Theme a cada capa; prohiben re-resolver por registro.
+    BeforeAll {
+        $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
+        $file = Join-Path $root 'scripts/apply-theme.ps1'
+        $tok = $null; $errs = $null
+        $script:AtAst = [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$tok, [ref]$errs)
+        $script:AtErrs = $errs
+        $script:AtCmds = @($script:AtAst.FindAll({
+            param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true))
+    }
+
+    It 'apply-theme.ps1 analiza sin errores de sintaxis (parser 5.1)' {
+        $script:AtAst | Should -Not -BeNullOrEmpty
+        @($script:AtErrs).Count | Should -Be 0
+    }
+
+    It 'resuelve el tema exactamente una vez (Read-DotfilesTheme)' {
+        @($script:AtCmds | Where-Object { $_.GetCommandName() -eq 'Read-DotfilesTheme' }).Count |
+            Should -Be 1
+    }
+
+    It 'ninguna capa re-resuelve el tema por registro o manifiesto' {
+        @($script:AtCmds | Where-Object { $_.GetCommandName() -eq 'Get-DotfilesThemeEnvFile' }).Count |
+            Should -Be 0
+        ($script:AtAst.FindAll({
+            param($n) $n -is [System.Management.Automation.Language.MemberExpressionAst] -and
+                      $n.MemberName -eq 'GetEnvironmentVariable' }, $true)).Count | Should -Be 0
+    }
+
+    It 'cada capa Invoke-*Theme recibe el parametro -Theme' {
+        $caps = @($script:AtCmds | Where-Object {
+            $_.GetCommandName() -match '^Invoke-(Terminal|Alacritty|Profile|Prompt|Git|Lazygit|Herdr|Nvim)Theme$' })
+        $caps.Count | Should -BeGreaterThan 0
+        foreach ($c in $caps) {
+            @($c.FindAll({
+                param($n) $n -is [System.Management.Automation.Language.CommandParameterAst] -and
+                          $n.ParameterName -eq 'Theme' }, $true)).Count |
+                Should -BeGreaterThan 0 -Because "$($c.GetCommandName()) debe recibir el tema resuelto"
+        }
+    }
+
+    It 'Get-DotfilesThemeEnvFile prioriza THEME_ENV_FILE sobre el manifiesto' {
+        # Espejo unitario del orden de candidatos: -ThemeEnvFile se asigna a
+        # $env:THEME_ENV_FILE y debe ganar a un manifiesto con tema viejo.
+        $envFile = Join-Path $script:Sandbox 'elegido.env'
+        Set-Content -LiteralPath $envFile -Value "THEME_NAME=elegido"
+        $viejo = Join-Path $script:Sandbox 'viejo.env'
+        Set-Content -LiteralPath $viejo -Value "THEME_NAME=viejo"
+        $paths = Get-DotfilesPaths
+        Set-Content -LiteralPath $paths.ThemeManifest -Value (ConvertTo-Json @{ env_file = $viejo })
+        $env:THEME_ENV_FILE = $envFile
+        try {
+            (Get-DotfilesThemeEnvFile) | Should -Be $envFile
+            (Read-DotfilesTheme).THEME_NAME | Should -Be 'elegido'
+        } finally {
+            Remove-Item env:THEME_ENV_FILE
+            Remove-Item -LiteralPath $paths.ThemeManifest -Force -ErrorAction SilentlyContinue
+        }
+    }
+}

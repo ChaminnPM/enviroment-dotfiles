@@ -91,8 +91,22 @@ for root in "$HOME/.config" "${wdir:+$wdir/.config}"; do
   fi
 done
 # lazygit y alacritty nativos de Windows viven en %AppData%, no en .config.
+# (docs alacritty 0.17: en Windows SOLO se lee %APPDATA%\alacritty\alacritty.toml;
+# la ruta .config/alacritty del bucle de arriba es la copia WSL.)
 add_file "${wdir:+$wdir/AppData/Roaming/lazygit/config.yml}"
 add_file "${wdir:+$wdir/AppData/Roaming/alacritty/alacritty.toml}"
+# Perfiles de PowerShell: apply-theme.ps1 escribe la paleta (THEME_BG/FG/PSReadLine)
+# en el bloque gestionado de los dos profile.ps1. Era la capa Windows sin auditar:
+# la deriva 2026-11-30 vivia ahi (y en alacritty) sin que nadie la viera.
+# El settings.json de Windows Terminal NO se escanea: es propiedad del usuario y
+# puede contener esquemas de otros temas legitos (falsos positivos); la capa WT ya
+# se verifica sola con el round-trip de Set-DotfilesWindowsTerminalTheme.
+if [ -n "$wdir" ]; then
+  for pf in "$wdir/Documents/PowerShell/profile.ps1" \
+            "$wdir/Documents/WindowsPowerShell/profile.ps1"; do
+    add_file "$pf"
+  done
+fi
 
 # --- auditoria ----------------------------------------------------------------
 ROWS=""
