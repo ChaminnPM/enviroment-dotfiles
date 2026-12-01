@@ -250,6 +250,53 @@ Describe 'Set-DotfilesWindowsTerminalTheme' {
         @($d.profiles.list).Count | Should -Be 1
     }
 
+    It 'escribe la transparencia del tema y conserva claves ajenas' {
+        # Deriva real (2026-11-30): el usuario tenia opacity/useAcrylic en
+        # defaults y una corrida los borro. La capa ahora los declara SIEMPRE
+        # y el round-trip no debe eliminar ninguna otra clave existente.
+        $settings = Join-Path $script:Pkg 'settings.json'
+        $orig = @'
+{
+  "profiles": {
+    "defaults": {
+      "colorScheme": "Campbell",
+      "backgroundImage": "C:\\fondo.png",
+      "backgroundImageOpacity": 0.2,
+      "miClaveCustom": "no tocar"
+    },
+    "list": []
+  },
+  "schemes": []
+}
+'@
+        Set-Content -LiteralPath $settings -Value $orig
+        $t = Read-DotfilesTheme
+        $r = Set-DotfilesWindowsTerminalTheme -Theme $t
+        $r.ok | Should -BeTrue -Because $r.detail
+        $d = ConvertFrom-Json -InputObject (Remove-DotfilesJsonComments -Text (Get-DotfilesFileText -Path $settings))
+        $d.profiles.defaults.useAcrylic | Should -BeTrue
+        $d.profiles.defaults.opacity | Should -Be ([int]$t.THEME_WT_OPACITY)
+        $d.profiles.defaults.backgroundImage | Should -Be 'C:\fondo.png'
+        $d.profiles.defaults.miClaveCustom | Should -Be 'no tocar'
+        # Idempotencia: re-aplicar no duplica las claves nuevas
+        $null = Set-DotfilesWindowsTerminalTheme -Theme $t
+        $raw = Get-DotfilesFileText -Path $settings
+        @([regex]::Matches($raw, '"useAcrylic"')).Count | Should -Be 1
+        @([regex]::Matches($raw, '"opacity"')).Count | Should -Be 1
+    }
+
+    It 'THEME_WT_ACRYLIC=false apaga el acrilico y deja opacity' {
+        $settings = Join-Path $script:Pkg 'settings.json'
+        Set-Content -LiteralPath $settings -Value '{"profiles":{"defaults":{},"list":[]},"schemes":[]}'
+        $t = Read-DotfilesTheme
+        $t['THEME_WT_ACRYLIC'] = 'false'
+        $r = Set-DotfilesWindowsTerminalTheme -Theme $t
+        $r.ok | Should -BeTrue -Because $r.detail
+        $d = ConvertFrom-Json -InputObject (Remove-DotfilesJsonComments -Text (Get-DotfilesFileText -Path $settings))
+        $d.profiles.defaults.useAcrylic | Should -BeFalse
+        $d.profiles.defaults.opacity | Should -Be ([int]$t.THEME_WT_OPACITY)
+    }
+
     It 'crea respaldo antes de tocar settings.json' {
         $p = Get-DotfilesPaths
         @(Get-ChildItem -LiteralPath $p.BackupDir -Filter 'settings.json.*' -File -ErrorAction SilentlyContinue).Count |

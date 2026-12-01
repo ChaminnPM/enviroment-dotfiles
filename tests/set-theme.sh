@@ -60,6 +60,11 @@ printf '{"theme":{"name":"dracula","mode":"dark"}}\n' > "$REPO/config/opencode/c
 mkdir -p "$WIN_DIR/.config/herdr" "$WIN_DIR/.config/nvim/lua/plugins" "$WIN_DIR/.config/opencode"
 printf '[theme]\nname = "terminal"\n\n[theme.custom]\naccent = "#000000"\n\n[keys]\nk = 1\n' \
   > "$WIN_DIR/.config/herdr/config.toml"
+# Config Alacritty "ya gestionada": sin el binario (WSL real), apply-theme
+# refresca la existente y asi se puede auditar el render del overlay.
+mkdir -p "$HOME_DIR/.config/alacritty"
+printf '# Generado por scripts/apply-theme.sh desde el tema activo (config/theme/*.env).\n' \
+  > "$HOME_DIR/.config/alacritty/alacritty.toml"
 
 ST="bash $REPO/scripts/set-theme.sh"
 
@@ -143,6 +148,29 @@ check "cli.json del repo actualizado" "grep -q '\"name\": \"jade-crane-dark\"' '
 check "copia Windows herdr gestionada" "grep -qF '>>> dotfiles-theme (herdr)' '$WIN_DIR/.config/herdr/config.toml'"
 check "copia Windows herdr conserva keys" "grep -qF 'k = 1' '$WIN_DIR/.config/herdr/config.toml'"
 check "copia Windows bamboo.lua generada" "grep -qF 'Generado por scripts/apply-theme' '$WIN_DIR/.config/nvim/lua/plugins/bamboo.lua'"
+
+# --- 4c. transparencia de terminales host (tokens + capas) -------------------
+envs_have_transparency() {
+  local n
+  for n in dracula jade-crane-dark osaka-jade; do
+    grep -qF "THEME_WT_ACRYLIC='true'" "$REPO/config/theme/$n.env" || return 1
+    grep -qF "THEME_WT_OPACITY='70'" "$REPO/config/theme/$n.env" || return 1
+    grep -qF "THEME_ALACRITTY_OPACITY='0.7'" "$REPO/config/theme/$n.env" || return 1
+  done
+}
+check "los 3 .env declaran los tokens de transparencia (true/70/0.7)" "envs_have_transparency"
+check "theme.sh: defaults con los 3 tokens de transparencia" \
+  "grep -qF 'THEME_WT_ACRYLIC=true' '$REPO/scripts/lib/theme.sh' && grep -qF 'THEME_WT_OPACITY=70' '$REPO/scripts/lib/theme.sh' && grep -qF 'THEME_ALACRITTY_OPACITY=0.7' '$REPO/scripts/lib/theme.sh'"
+check "theme.sh: export de los 3 tokens" \
+  "grep -qF 'export THEME_WT_ACRYLIC THEME_WT_OPACITY THEME_ALACRITTY_OPACITY' '$REPO/scripts/lib/theme.sh'"
+check "theme.psm1: defaults espejo de los 3 tokens" \
+  "grep -qF \"THEME_WT_ACRYLIC     = 'true'\" '$REPO/scripts/lib/theme.psm1' && grep -qF \"THEME_WT_OPACITY     = '70'\" '$REPO/scripts/lib/theme.psm1' && grep -qF \"THEME_ALACRITTY_OPACITY = '0.7'\" '$REPO/scripts/lib/theme.psm1'"
+check "theme.psm1: capa WT escribe useAcrylic + opacity en defaults" \
+  "grep -qF \"defaults['useAcrylic']\" '$REPO/scripts/lib/theme.psm1' && grep -qF \"defaults['opacity']\" '$REPO/scripts/lib/theme.psm1'"
+check "common.toml.tpl: seccion [window] con token de opacity" \
+  "grep -qF '[window]' '$REPO/config/alacritty/common.toml.tpl' && grep -qF 'opacity = {{THEME_ALACRITTY_OPACITY}}' '$REPO/config/alacritty/common.toml.tpl'"
+check "alacritty renderizado: window.opacity=0.7 desde el tema" \
+  "grep -qF 'opacity = 0.7' '$HOME_DIR/.config/alacritty/alacritty.toml' && ! grep -q '{{' '$HOME_DIR/.config/alacritty/alacritty.toml'"
 
 # --- 4a. /quota con tema activo + instalaciones nuevas sin sidebar rezagado --
 QG="$REPO/config/opencode/plugins/google-quota/tui.tsx"

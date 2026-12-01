@@ -45,7 +45,7 @@ scripts descargados y ejecuta `bootstrap.ps1`. No deja clon en disco.
 | `Actualizar gestor de Node (opcional)` | Actualiza fnm. |
 | `OpenCode` | `npm install -g @opencode/cli` (sin ZIP: así `opencode update --method npm` funciona). |
 | `Restaurar configuracion` | Assets publicos a `~/.config/opencode` + `npm install`. |
-| `Windows Terminal (tema)` | Esquema del tema elegido (fragmentos `config/windows-terminal/*.json`) y fuente Nerd en `settings.json`. |
+| `Windows Terminal (tema)` | Esquema del tema elegido (fragmentos `config/windows-terminal/*.json`), fuente Nerd y transparencia (`useAcrylic`/`opacity` de `defaults`) en `settings.json`. La transparencia se define por tema (`THEME_WT_ACRYLIC`/`THEME_WT_OPACITY` en el `.env`); para apagarla, `THEME_WT_ACRYLIC='false'` y `set-theme <tema>`. |
 | `graphify` | Copia la skill a `~/.config/opencode/skills`. |
 | `oh-my-posh` | Prompt con el `<THEME_OMP_THEME>.omp.json` del repo (`vscode`, `dracula`, `jade-crane-dark` u `osaka-jade`). |
 | `herdr` | Instalador oficial. |

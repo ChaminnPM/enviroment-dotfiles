@@ -126,6 +126,9 @@ function Read-DotfilesTheme {
         THEME_DIFF_TEXT_BG   = '#3d5461'
         THEME_FONT_FAMILY    = 'JetBrainsMono Nerd Font'
         THEME_FONT_SIZE      = '10.0'
+        THEME_WT_ACRYLIC     = 'true'
+        THEME_WT_OPACITY     = '70'
+        THEME_ALACRITTY_OPACITY = '0.7'
         THEME_NERD_VERSION   = 'v3.4.0'
         THEME_NERD_REPO_URL  = 'https://github.com/ryanoasis/nerd-fonts'
         THEME_NERD_ASSET     = 'JetBrainsMono.zip'
@@ -465,7 +468,8 @@ function Test-DotfilesWindowsTerminalScheme {
     return $true
 }
 
-# Set-DotfilesWindowsTerminalTheme aplica esquema + fuente Nerd en los perfiles
+# Set-DotfilesWindowsTerminalTheme aplica esquema + fuente Nerd + transparencia
+# (useAcrylic/opacity desde el tema) en los perfiles
 # por defecto, con respaldo previo y sin tocar el resto de la configuracion.
 function Set-DotfilesWindowsTerminalTheme {
     param(
@@ -506,6 +510,17 @@ function Set-DotfilesWindowsTerminalTheme {
     $defaults = $profiles['defaults']
     $defaults['colorScheme'] = $scheme['name']
     $defaults['font'] = [ordered]@{ face = $Theme.THEME_FONT_FAMILY; size = [double]$Theme.THEME_FONT_SIZE }
+    # Transparencia del host (aprobada por tema): useAcrylic booleano y opacity
+    # 0-100. Con THEME_WT_ACRYLIC=false se apaga el acrilico y opacity queda
+    # inofensivo (WT solo lo aplica junto con acrylic). Se escriben siempre para
+    # que la capa sea declarativa: si algo los borra, la siguiente corrida los
+    # restaura. El resto de defaults (backgroundImage, icono, etc.) no se toca:
+    # el round-trip profundo conserva TODAS las claves preexistentes.
+    $defaults['useAcrylic'] = ('true' -eq [string]$Theme['THEME_WT_ACRYLIC'])
+    $wtOpacity = [string]$Theme['THEME_WT_OPACITY']
+    if ($wtOpacity -match '^\d+$' -and [int]$wtOpacity -ge 0 -and [int]$wtOpacity -le 100) {
+        $defaults['opacity'] = [int]$wtOpacity
+    }
 
     if ($DryRun) {
         return [pscustomobject]@{ ok = $true; skipped = $false; detail = "dry-run: se escribira $settings" }

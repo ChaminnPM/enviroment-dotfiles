@@ -2,6 +2,11 @@
 # Tema: {{THEME_NAME}}. No editar a mano: se regenera en cada instalacion.
 # Referencia: https://github.com/alacritty/alacritty/blob/master/extra/alacritty.toml
 
+# Transparencia: la opacidad la define el tema (THEME_ALACRITTY_OPACITY,
+# 0.0-1.0). En Linux requiere compositor; sin el suyo, Alacritty la ignora.
+[window]
+opacity = {{THEME_ALACRITTY_OPACITY}}
+
 [font]
 size = {{THEME_FONT_SIZE}}
 

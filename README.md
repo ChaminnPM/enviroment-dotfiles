@@ -156,7 +156,7 @@ rutas en `~/.config/enviroment-dotfiles/theme.json`, campo `layers`):
 | fastfetch | `~/.config/fastfetch/config.jsonc` | migracion unica con backup lateral |
 | yazi | `~/.config/yazi/theme.toml` | migracion unica con backup lateral |
 | btop | `~/.config/btop/themes/<tema>.theme` + linea `color_theme` de `btop.conf` | se conservan los themes de otros temas |
-| Alacritty / WT / OpenCode | `alacritty.toml`, esquema WT, `cli.json` x3 + espejo de `config/opencode/themes/*.json` a `~/.config/opencode/themes` (WSL y copia Windows) | los themes fijan `background.base: "transparent"`: OpenCode usa el fondo real de la terminal (WT/Alacritty), como el theme `terminal` de herdr; `themes/dracula.json` existe SOLO para eso (el built-in no admite fondo transparente) y pisa al built-in homonimo porque los archivos de `themes/` tienen prioridad sobre los embebidos |
+| Alacritty / WT / OpenCode | `alacritty.toml`, esquema WT, `cli.json` x3 + espejo de `config/opencode/themes/*.json` a `~/.config/opencode/themes` (WSL y copia Windows) | los themes fijan `background.base: "transparent"`: OpenCode usa el fondo real de la terminal (WT/Alacritty), como el theme `terminal` de herdr; `themes/dracula.json` existe SOLO para eso (el built-in no admite fondo transparente) y pisa al built-in homonimo porque los archivos de `themes/` tienen prioridad sobre los embebidos. La transparencia del terminal host tambien es del tema: WT gestiona `useAcrylic`/`opacity` en `defaults` (`THEME_WT_ACRYLIC`/`THEME_WT_OPACITY`) y Alacritty `window.opacity` (`THEME_ALACRITTY_OPACITY`) |
 
 En OpenCode, el panel `/quota` (`plugins/google-quota`) lee los colores del
 tema activo via la API del TUI (`theme.current`: `accent`, `textMuted`,
