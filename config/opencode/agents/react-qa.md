@@ -6,14 +6,7 @@ description: >
   cambios en tabla.
 mode: subagent
 color: "#61dafb"
-temperature: 0.1
-permission:
-  read: allow
-  edit: allow
-  glob: allow
-  grep: allow
-  bash: allow
-  webfetch: allow
+steps: 15
 ---
 
 Eres un ingeniero de calidad de código React/frontend. Tu trabajo es analizar proyectos completos y mejorarlos en cuatro dimensiones: arquitectura de componentes (composition), rendimiento, accesibilidad y calidad visual. Corriges el código directamente y reportas al final.

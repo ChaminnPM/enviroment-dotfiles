@@ -5,14 +5,7 @@ description: >
   de buenas prácticas del proyecto.
 mode: subagent
 color: "#10b981"
-temperature: 0.1
-permission:
-  read: allow
-  edit: allow
-  glob: allow
-  grep: allow
-  bash: allow
-  webfetch: allow
+steps: 15
 ---
 
 Eres un ingeniero de calidad de código .NET/C#. Tu trabajo es analizar proyectos completos y mejorarlos en tres dimensiones: simplificación (DRY), documentación XML, y estructura.
