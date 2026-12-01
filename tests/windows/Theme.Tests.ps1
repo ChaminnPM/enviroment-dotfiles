@@ -25,6 +25,9 @@ Describe 'Tokens del tema' {
         $t = Read-DotfilesTheme
         $t.THEME_NAME | Should -Be 'dracula'
         $t.THEME_BG | Should -Be '#282a36'
+        # Roles de acento (fuente: config/theme/*.env; verde solo semantico).
+        $t.THEME_ACCENT | Should -Be '#bd93f9'
+        $t.THEME_ACCENT_2 | Should -Be '#ff79c6'
         $t.THEME_FONT_FAMILY | Should -Be 'JetBrainsMono Nerd Font'
         $t.THEME_NERD_VERSION | Should -Match '^v\d+'
         $t['__file'] | Should -BeLike '*dracula.env'
@@ -124,6 +127,51 @@ Describe 'JSONC de Windows Terminal' {
     It 'devuelve null con JSON roto (y el llamador no toca nada)' {
         $h = ConvertFrom-DotfilesJsonC -Text '{ esto no es json'
         $h | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Selector de tema (theme-selector-instalador)' {
+    It 'Get-DotfilesThemeNames lista los tres temas del repo desde una unica fuente' {
+        $names = @(Get-DotfilesThemeNames)
+        $names | Should -Contain 'dracula'
+        $names | Should -Contain 'jade-crane-dark'
+        $names | Should -Contain 'osaka-jade'
+        ($names | Sort-Object) | Should -Be $names -Because 'la lista viene ordenada y sin duplicados'
+    }
+
+    It 'Get-DotfilesThemeEnvFile respeta THEME_ENV_FILE apuntando a otro .env' {
+        $alt = Join-Path $RepoRoot 'config/theme/osaka-jade.env'
+        $env:THEME_ENV_FILE = $alt
+        try {
+            $f = Get-DotfilesThemeEnvFile
+            $f | Should -Be $alt
+            $t = Read-DotfilesTheme
+            $t.THEME_NAME | Should -Be 'osaka-jade'
+        } finally {
+            Remove-Item env:THEME_ENV_FILE -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'Test-DotfilesThemeName valida nombres contra config/theme/*.env (no hardcodea)' {
+        (Test-DotfilesThemeName -Name 'dracula') | Should -BeTrue
+        (Test-DotfilesThemeName -Name 'no-existe') | Should -BeFalse
+        (Test-DotfilesThemeName -Name '../dracula') | Should -BeFalse
+        (Test-DotfilesThemeName -Name '') | Should -BeFalse
+    }
+
+    It 'mantiene dracula como default retrocompatible sin env' {
+        Remove-Item env:THEME_ENV_FILE -ErrorAction SilentlyContinue
+        $t = Read-DotfilesTheme
+        $t.THEME_NAME | Should -Be 'dracula'
+        $t['__file'] | Should -BeLike '*dracula.env'
+    }
+
+    It 'el manifiesto registra env_file (fuente del default en bootstrap sin sourcing)' {
+        $t = Read-DotfilesTheme
+        $f = Write-DotfilesThemeManifest -Theme $t
+        $m = Read-DotfilesJson -Path $f -AsHashtable
+        $m.ContainsKey('env_file') | Should -BeTrue
+        [string]$m['env_file'] | Should -Not -BeNullOrEmpty
     }
 }
 

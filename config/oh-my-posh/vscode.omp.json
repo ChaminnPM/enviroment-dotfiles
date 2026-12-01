@@ -10,7 +10,7 @@
     "  - ruta:    ANSI 1;34 -> brightBlue, PROMPT_DIRTRIM=4",
     "  - rama:    parentesis ANSI 0;36 (cyan), nombre ANSI 1;31 (brightRed)",
     "  - sucio:   ANSI 1;33 (brightYellow) con el glifo de oh-my-bash",
-    "Los colores salen de config/theme/dracula.env (mismos slots ANSI)."
+    "Los colores salen del .env activo (config/theme/*.env; mismo slot ANSI)."
   ],
   "blocks": [
     {

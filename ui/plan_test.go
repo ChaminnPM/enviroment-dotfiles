@@ -200,4 +200,34 @@ func TestPromptInputsInteractivo(t *testing.T) {
 	}
 }
 
+// TestLoadPlanSelectSingle: contrato del selector de tema
+// (plan theme-selector-instalador §5): un select SIN many (un solo valor) debe
+// validar; solo se exige nombre + opciones. Sin opciones, debe fallar.
+func TestLoadPlanSelectSingle(t *testing.T) {
+	dir := t.TempDir()
+	write := func(t *testing.T, inputs string) (plan, error) {
+		t.Helper()
+		path := filepath.Join(dir, "plan.json")
+		raw := `{"title":"t","shell":"bash","steps":[{"title":"Tema","cmd":"bash s.sh","inputs":[` +
+			inputs + `]}]}`
+		if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return loadPlan(path)
+	}
+	p, err := write(t, `{"type":"select","name":"tema","prompt":"Elige","multi":false,`+
+		`"options":["dracula - #282a36/#f8f8f2","jade-crane-dark - #0b1d17/#e4dcc4"],`+
+		`"default":"dracula - #282a36/#f8f8f2"}`)
+	if err != nil {
+		t.Fatalf("select single no valida: %v", err)
+	}
+	in := p.Steps[0].Inputs[0]
+	if in.Multi || len(in.Options) != 2 {
+		t.Fatalf("select alterado: %+v", in)
+	}
+	if _, err := write(t, `{"type":"select","name":"tema","prompt":"Elige"}`); err == nil {
+		t.Fatal("select sin opciones deberia fallar la validacion")
+	}
+}
+
 func newReader(s string) *bufio.Reader { return bufio.NewReader(strings.NewReader(s)) }

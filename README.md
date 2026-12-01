@@ -1,7 +1,8 @@
 # enviroment-dotfiles
 
 Entorno portable de desarrollo: OpenCode, Neovim/LazyVim, herramientas CLI y un
-unico tema (Dracula + JetBrainsMono Nerd Font), instalado con un comando en
+tema para todas las herramientas (dracula, jade-crane-dark u osaka-jade; el
+activo se elige en el instalador o con `set-theme`), instalado con un comando en
 Linux, WSL y Windows nativo. macOS no esta soportado.
 
 ## Instalacion
@@ -43,8 +44,14 @@ el SO.
   (`@opencode/cli`).
 - **Prompt**: oh-my-bash (Linux/WSL) u oh-my-posh (Windows) con el **mismo
   tema `vscode` en las dos capas** (`usuario -> ruta (rama) $`).
-- **Tema Dracula** en terminal, prompt, bat, eza, fzf, git, nvim y OpenCode,
-  con la fuente JetBrainsMono Nerd Font v3.4.0 instalada.
+- **Un solo tema** en Alacritty, Windows Terminal, prompt, bat, eza, fzf,
+  git, lazygit, herdr, nvim, tmux, fastfetch, yazi, btop y OpenCode, con la
+  fuente JetBrainsMono Nerd Font
+  v3.4.0 instalada. El tema se elige en el paso **`Tema`** del instalador
+  (select con preview BG/FG generado desde `config/theme/*.env`), o sin panel
+  con `--theme=<nombre>` / `-Theme <nombre>` o las variables `THEME` /
+  `THEME_ENV_FILE`. Default: el tema ya activo (bashrc/registro/manifiesto);
+  si no hay ninguno, dracula.
 - **Configuracion publica** en `~/.config/opencode`: agentes, skills (incluidas
   las externas `graphify` y `security-audit`), plugins y `AGENTS.md`.
 - **Identidad Git/SSH**: una cuenta personal obligatoria y hasta 3 espacios con
@@ -70,13 +77,14 @@ Los mismos modificadores en las dos capas, con la sintaxis de cada shell:
 | Desactiva el color | `--no-color` | `-NoColor` |
 | Solo los pasos cuyo titulo coincida | `--only "<texto>"` | `-Only "<texto>"` |
 | Omite la identidad Git/SSH | `--skip-git` | `-SkipGit` |
+| Fija el tema sin preguntar | `--theme=<nombre>` | `-Theme <nombre>` |
 | Instala los paquetes en ambito de maquina (una sola UAC) | — | `-MachineScope` |
 | Usa Node de winget en lugar de fnm | — | `-NodeManager node` |
 | Rama o tag del repo | `REPO_REF=<ref>` | `-Ref <ref>` |
 
 Con `irm | iex` no se pueden pasar banderas: usa las variables de entorno
 `NUI_DRY_RUN=1`, `NUI_NONINTERACTIVE=1`, `NUI_PLAIN=1`, `NUI_NO_COLOR=1`,
-`NUI_ONLY`, `VERBOSE=1`, `SKIP_GIT_IDENTITY=1`, `REPO_REF`,
+`NUI_ONLY`, `VERBOSE=1`, `SKIP_GIT_IDENTITY=1`, `REPO_REF`, `THEME=<nombre>`,
 `DOTFILES_NODE_MANAGER` y `DOTFILES_MACHINE_SCOPE=1`, que hacen lo mismo.
 
 Ejemplos:
@@ -95,12 +103,93 @@ pwsh -File install.ps1 -Only "Tema"
 relanzas un paso suelto, asume que los anteriores ya se ejecutaron.
 
 Pasos (titulos para `--only`): `Requisitos del sistema`, `Dependencias base`,
-`Fuente (JetBrains Mono Nerd)`, `Identidad Git (SSH)`, `Registrar y probar
+`Tema`, `Fuente (JetBrains Mono Nerd)`, `Identidad Git (SSH)`, `Registrar y probar
 llaves SSH`, `Paquetes custom`, `Node + nvm` / `Node + gestor de versiones`,
 `Actualizar nvm (opcional)` / `Actualizar gestor de Node (opcional)`,
 `OpenCode`, `Restaurar configuracion`, `Alacritty (opcional)` / `Windows Terminal (tema)`,
-`graphify`, `oh-my-bash` / `oh-my-posh`, `Tema (Dracula)`, `herdr`, `Wrappers`,
+`graphify`, `oh-my-bash` / `oh-my-posh`, `herdr`, `Wrappers`,
 `Verificacion final`, `Persistencia de entorno`.
+
+> **Aviso:** el paso se renombró de `Tema (Dracula)` a `Tema` y se movio al
+> inicio del panel (tras `Dependencias base`) para que la eleccion alcance a
+> Fuente/Alacritty/WT/oh-my-*. Rutinas que usaban `--only "Tema (Dracula)"`
+> dejan de matchear: usan `--only "Tema"`.
+
+## Cambiar de tema: `set-theme`
+
+Una vez instalado, `set-theme` (wrapper en `~/.local/bin`, lo instala el paso
+`Wrappers`) reaplica el entorno completo en un comando:
+
+```bash
+set-theme --list                # temas con swatch truecolor (marca el activo)
+set-theme osaka-jade            # aplica: bashrc, alacritty, git, lazygit,
+                                # herdr, nvim (bamboo.lua), tmux, fastfetch,
+                                # yazi, btop, cli.json x3 y,
+                                # desde WSL, Windows nativo via apply-theme.ps1
+set-theme dracula --no-windows  # sin tocar /mnt/c ni powershell.exe
+set-theme osaka-jade --no-reload # sin recarga en vivo de tmux/herdr
+set-theme jade-crane-dark --dry-run
+```
+
+Al terminar, `set-theme` recarga en vivo lo mecanicamente posible: `tmux
+source-file` sobre el servidor activo, `herdr server reload-config` si el
+server corre, y `~/.bashrc` via la funcion `set-theme` que el propio bloque
+gestionado define (en bash pisa al wrapper de PATH y re-fuentea solo el
+bloque al terminar; desde zsh o el wrapper directo queda `source ~/.bashrc`).
+En Windows el perfil de PowerShell define `Set-Theme <tema>`, espejo de esa
+funcion. Lo no automatizable (Alacritty, nvim, lazygit, btop, yazi, opencode:
+no se matan procesos del usuario) queda marcado en la tabla final como
+"ventana/app nueva".
+
+Capas gestionadas por `apply-theme.sh` / `apply-theme.ps1` (manifiesto con sus
+rutas en `~/.config/enviroment-dotfiles/theme.json`, campo `layers`):
+
+| Capa | Archivo gestionado | Notas |
+|---|---|---|
+| bashrc (bat/eza/fzf/ls) | bloque de `~/.bashrc` | `dircolors` via `config/theme/<tema>.dircolors` |
+| git (delta/diff) | `~/.config/git/theme.gitconfig` | |
+| lazygit | WSL `~/.config/lazygit/config.yml`; Win `%AppData%\lazygit\config.yml` | en Windows migrar la config vieja con backup `.bak-YYYYMMDD` |
+| herdr | bloque `[theme.custom]` de `config.toml` | resto del archivo es del usuario |
+| nvim | `lua/plugins/bamboo.lua` | copia WSL + Windows |
+| tmux | `~/.config/tmux/dotfiles-theme.conf` | `apply_tmux` anade ademas una linea `source-file` al final de `tmux.conf` (backup previo); los hex viejos del usuario quedan pero sin efecto |
+| fastfetch | `~/.config/fastfetch/config.jsonc` | migracion unica con backup lateral |
+| yazi | `~/.config/yazi/theme.toml` | migracion unica con backup lateral |
+| btop | `~/.config/btop/themes/<tema>.theme` + linea `color_theme` de `btop.conf` | se conservan los themes de otros temas |
+| Alacritty / WT / OpenCode | `alacritty.toml`, esquema WT, `cli.json` x3 | |
+
+Tokens de rol (ademas de la paleta base en `config/theme/*.env`):
+
+| Token | Rol | dracula | jade-crane-dark | osaka-jade |
+|---|---|---|---|---|
+| `THEME_ACCENT` | acento/UI: bordes activos, item actual, marcadores, keys fastfetch, herdr `accent` | `#bd93f9` purple | `#5fb58a` verde jade (su cursor historico, look sin cambio) | `#2DD5B7` teal |
+| `THEME_ACCENT_2` | enfasis secundario (modo select de yazi, etc.) | `#ff79c6` pink | `#c792b8` magenta | `#D2689C` pink |
+| `THEME_GREEN` | SOLO semantico: diff agregado, rama/exito git, ejecutables, rampas de btop donde el `dracula.theme` oficial lo usa | `#50fa7b` | `#86c27a` | `#549e6a` |
+
+OpenCode: `dracula` y `osaka-jade` son temas BUILT-IN del binario (paleta
+oficial correcta); NO llevan JSON custom en `themes/` porque los archivos de
+`~/.config/opencode/themes/*.json` pisan al built-in homonimo. Solo
+`jade-crane-dark` tiene custom (no existe built-in). `cli.json` apunta por
+nombre (`"theme": {"name": "dracula"}`).
+
+Si una config destino existe SIN header generado, tmux/fastfetch/yazi/btop se
+migran una vez (backup `.bak-YYYYMMDD` + version gestionada, politica aprobada);
+las demas capas nunca pisan archivos no gestionados. `tests/theme-doctor.sh`
+audita la maquina contra deriva de hex de otros temas u huerfanos.
+
+Pendiente a proposito: `osaka-jade` no tiene `.dircolors` (su `ls` cae a los
+defaults de `dircolors -b` hasta que se cree `config/theme/osaka-jade.dircolors`).
+
+La fuente de verdad sigue siendo `config/theme/<tema>.env`: `set-theme` reescribe
+la linea `export THEME_ENV_FILE=` de `~/.bashrc`, corre `apply-theme.sh` y —si
+hay `/mnt/c`— copia el `.env`, fija el registro User de Windows y lanza
+`apply-theme.ps1` por interop. El termina con la tabla de recargas: ✔ para lo
+que ya aplico en vivo (bashrc via funcion, tmux, herdr) y "ventana/app nueva"
+para lo no automatizable (terminal nueva, reiniciar lazygit/nvim/opencode/
+btop/yazi…). `--list` y `--dry-run` no escriben ni recargan nada.
+
+Nota: `~/.bashrc` puede tener una linea `THEME_ENV_FILE` antigua fuera del
+bloque gestionado; el bloque (que va despues) manda y `set-theme` reescribe
+ambas a la misma ruta, asi que puede borrarse la suelta sin riesgo.
 
 ## Despues de instalar
 

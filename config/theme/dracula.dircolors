@@ -1,0 +1,171 @@
+# Dracula - dircolors/LS_COLORS
+# Generado para el tema Dracula (dracula.env).
+# Usado por apply-theme.sh: eval "$(dircolors -b .../dracula.dircolors)"
+# Paleta: bg=#282a36 fg=#f8f8f2 accent/cursor=#f8f8f2 muted=#6272a4
+#         red=#ff5555 green=#50fa7b yellow=#f1fa8c purple=#bd93f9
+#         pink=#ff79c6 cyan=#8be9fd orange=#ffb86c selection=#44475a
+# Mismo mapa de roles que jade-crane-dark.dircolors (di=PURPLE, ex/sh=GREEN,
+# md/json=YELLOW, or/mi=RED, media=PINK, go/sql=CYAN, rs/java/html=ORANGE).
+
+TERM Eterm
+TERM ansi
+TERM *color*
+TERM con[0-9]*x[0-9]*
+TERM cons25
+TERM console
+TERM cygwin
+TERM dtterm
+TERM gnome
+TERM hurd
+TERM jfbterm
+TERM konsole
+TERM kterm
+TERM linux
+TERM linux-c
+TERM mlterm
+TERM putty
+TERM rxvt*
+TERM screen*
+TERM st
+TERM terminator
+TERM tmux*
+TERM vt100
+TERM xterm*
+
+# Tipos basicos
+RESET 0
+NORMAL 0
+FILE 38;2;248;248;242
+DIR 38;2;189;147;249
+LINK 38;2;139;233;253
+MULTIHARDLINK 00
+FIFO 38;2;255;121;198
+SOCK 38;2;255;121;198
+DOOR 38;2;255;121;198
+BLK 38;2;241;250;140
+CHR 38;2;241;250;140
+ORPHAN 38;2;255;85;85
+MISSING 38;2;255;85;85
+SETUID 38;2;40;42;54;48;2;255;85;85
+SETGID 38;2;40;42;54;48;2;241;250;140
+CAPABILITY 38;2;40;42;54;48;2;255;85;85
+STICKY_OTHER_WRITABLE 38;2;40;42;54;48;2;189;147;249
+OTHER_WRITABLE 38;2;189;147;249;48;2;68;71;90
+STICKY 38;2;40;42;54;48;2;189;147;249
+EXEC 38;2;80;250;123
+
+# Archivos por extension
+# Archivos comprimidos / paquetes
+.tar 38;2;255;85;85
+.tgz 38;2;255;85;85
+.arc 38;2;255;85;85
+.arj 38;2;255;85;85
+.bz  38;2;255;85;85
+.bz2 38;2;255;85;85
+.gz  38;2;255;85;85
+.lz 38;2;255;85;85
+.lz4 38;2;255;85;85
+.lzh 38;2;255;85;85
+.lzma 38;2;255;85;85
+.rar 38;2;255;85;85
+.rpm 38;2;255;85;85
+.taz 38;2;255;85;85
+.tbz 38;2;255;85;85
+.tbz2 38;2;255;85;85
+.tlz 38;2;255;85;85
+.txz 38;2;255;85;85
+.tz  38;2;255;85;85
+.tzo 38;2;255;85;85
+.xz  38;2;255;85;85
+.z   38;2;255;85;85
+.zst 38;2;255;85;85
+.zip 38;2;255;85;85
+.7z  38;2;255;85;85
+.deb 38;2;255;85;85
+.apk 38;2;255;85;85
+
+# Imagenes / media
+.png 38;2;255;121;198
+.jpg 38;2;255;121;198
+.jpeg 38;2;255;121;198
+.gif 38;2;255;121;198
+.bmp 38;2;255;121;198
+.svg 38;2;241;250;140
+.webp 38;2;255;121;198
+.ico 38;2;255;121;198
+.avif 38;2;255;121;198
+.mp3 38;2;255;121;198
+.flac 38;2;255;121;198
+.wav 38;2;255;121;198
+.mp4 38;2;255;121;198
+.mkv 38;2;255;121;198
+.webm 38;2;255;121;198
+.mov 38;2;255;121;198
+
+# Documentos / datos
+.pdf 38;2;255;85;85
+.doc 38;2;248;248;242
+.docx 38;2;248;248;242
+.md  38;2;241;250;140
+.txt 38;2;248;248;242
+.rst 38;2;248;248;242
+.org 38;2;248;248;242
+.csv 38;2;80;250;123
+.tsv 38;2;80;250;123
+
+# Config / datos estructurados
+.json 38;2;241;250;140
+.toml 38;2;241;250;140
+.yaml 38;2;241;250;140
+.yml  38;2;241;250;140
+.xml  38;2;241;250;140
+.ini  38;2;241;250;140
+.conf 38;2;241;250;140
+.env  38;2;241;250;140
+.lock 38;2;98;114;164
+
+# Codigo
+.sh   38;2;80;250;123
+.bash 38;2;80;250;123
+.zsh  38;2;80;250;123
+.fish 38;2;80;250;123
+.ps1  38;2;80;250;123
+.py   38;2;80;250;123
+.js   38;2;80;250;123
+.mjs  38;2;80;250;123
+.cjs  38;2;80;250;123
+.ts   38;2;189;147;249
+.tsx  38;2;189;147;249
+.jsx  38;2;189;147;249
+.go   38;2;139;233;253
+.rs   38;2;255;184;108
+.c    38;2;189;147;249
+.h    38;2;189;147;249
+.cpp  38;2;189;147;249
+.hpp  38;2;189;147;249
+.cs   38;2;189;147;249
+.java 38;2;255;184;108
+.lua  38;2;189;147;249
+.rb   38;2;255;85;85
+.php  38;2;255;121;198
+.sql  38;2;139;233;253
+.html 38;2;255;184;108
+.css  38;2;189;147;249
+.scss 38;2;255;121;198
+.vue  38;2;80;250;123
+.svelte 38;2;255;184;108
+.nix  38;2;189;147;249
+.dockerfile 38;2;189;147;249
+*Dockerfile 38;2;189;147;249
+*Makefile 38;2;241;250;140
+*CMakeLists.txt 38;2;241;250;140
+
+# Build / artefactos / ruido
+.log 38;2;98;114;164
+.bak 38;2;98;114;164
+.tmp 38;2;98;114;164
+.swp 38;2;98;114;164
+.cache 38;2;98;114;164
+.class 38;2;98;114;164
+.o 38;2;98;114;164
+.pyc 38;2;98;114;164

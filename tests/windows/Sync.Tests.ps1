@@ -78,6 +78,10 @@ Describe 'apply-theme.ps1' {
         $m = Read-DotfilesJson -Path $script:P.ThemeManifest
         $m.theme | Should -Be 'dracula'
         $m.nerd_version | Should -Not -BeNullOrEmpty
+        # theme-selector-instalador 3.3: env_file es la fuente del default en
+        # maquinas donde no se puede leer el bashrc/registro.
+        $m.env_file | Should -Not -BeNullOrEmpty
+        $m.env_file | Should -BeLike '*dracula.env'
     }
 
     It 'es idempotente (no duplica el bloque)' {

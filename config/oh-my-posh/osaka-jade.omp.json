@@ -1,0 +1,78 @@
+{
+  "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
+  "$comment": [
+    "Puerto del tema 'vscode' de oh-my-bash (el que usa la capa bash) con la",
+    "paleta Osaka Jade. Misma forma: <usuario verde> <flecha roja si fallo>",
+    "<ruta azul claro> (<rama>) $, sin powerline.",
+    "Colores: config/theme/osaka-jade.env."
+  ],
+  "blocks": [
+    {
+      "alignment": "left",
+      "segments": [
+        {
+          "foreground": "#549e6a",
+          "style": "plain",
+          "template": "{{ .UserName }} ",
+          "type": "session"
+        },
+        {
+          "foreground": "#C1C497",
+          "foreground_templates": [
+            "{{ if gt .Code 0 }}#db9f9c{{ end }}"
+          ],
+          "style": "plain",
+          "template": "\u279c ",
+          "type": "status"
+        },
+        {
+          "foreground": "#ACD4CF",
+          "options": {
+            "home_icon": "~",
+            "max_depth": 4,
+            "style": "full"
+          },
+          "style": "plain",
+          "template": "{{ .Path }} ",
+          "type": "path"
+        },
+        {
+          "foreground": "#2DD5B7",
+          "style": "plain",
+          "template": "(",
+          "type": "git"
+        },
+        {
+          "foreground": "#db9f9c",
+          "options": {
+            "branch_icon": ""
+          },
+          "style": "plain",
+          "template": "{{ .HEAD }}",
+          "type": "git"
+        },
+        {
+          "foreground": "#E5C736",
+          "style": "plain",
+          "template": "{{ if or .Working.Changed .Working.Untracked }} \u2717{{ end }}",
+          "type": "git"
+        },
+        {
+          "foreground": "#2DD5B7",
+          "style": "plain",
+          "template": ") ",
+          "type": "git"
+        },
+        {
+          "foreground": "#C1C497",
+          "style": "plain",
+          "template": "$ ",
+          "type": "text"
+        }
+      ],
+      "type": "prompt"
+    }
+  ],
+  "final_space": true,
+  "version": 4
+}

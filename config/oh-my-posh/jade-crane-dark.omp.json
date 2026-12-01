@@ -1,0 +1,79 @@
+{
+  "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
+  "$comment": [
+    "Puerto del tema 'vscode' de oh-my-bash (el que usa la capa bash) con la",
+    "paleta Jade Crane Dark. Misma forma: <usuario verde> <flecha roja si fallo>",
+    "<ruta azul claro> (<rama>) $, sin powerline. Los colores son los mismos",
+    "slots ANSI que pinta oh-my-bash (32, 1;31, 1;34, 36, 1;33).",
+    "Colores: config/theme/jade-crane-dark.env."
+  ],
+  "blocks": [
+    {
+      "alignment": "left",
+      "segments": [
+        {
+          "foreground": "#86c27a",
+          "style": "plain",
+          "template": "{{ .UserName }} ",
+          "type": "session"
+        },
+        {
+          "foreground": "#e4dcc4",
+          "foreground_templates": [
+            "{{ if gt .Code 0 }}#f0817a{{ end }}"
+          ],
+          "style": "plain",
+          "template": "\u279c ",
+          "type": "status"
+        },
+        {
+          "foreground": "#9cc0e6",
+          "options": {
+            "home_icon": "~",
+            "max_depth": 4,
+            "style": "full"
+          },
+          "style": "plain",
+          "template": "{{ .Path }} ",
+          "type": "path"
+        },
+        {
+          "foreground": "#5fc2b4",
+          "style": "plain",
+          "template": "(",
+          "type": "git"
+        },
+        {
+          "foreground": "#f0817a",
+          "options": {
+            "branch_icon": ""
+          },
+          "style": "plain",
+          "template": "{{ .HEAD }}",
+          "type": "git"
+        },
+        {
+          "foreground": "#e8cc8a",
+          "style": "plain",
+          "template": "{{ if or .Working.Changed .Working.Untracked }} \u2717{{ end }}",
+          "type": "git"
+        },
+        {
+          "foreground": "#5fc2b4",
+          "style": "plain",
+          "template": ") ",
+          "type": "git"
+        },
+        {
+          "foreground": "#e4dcc4",
+          "style": "plain",
+          "template": "$ ",
+          "type": "text"
+        }
+      ],
+      "type": "prompt"
+    }
+  ],
+  "final_space": true,
+  "version": 4
+}

@@ -24,6 +24,8 @@ powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.c
 
 Alternativas: `install.cmd` (misma descarga, para consolas sin
 `-ExecutionPolicy Bypass`) y `pwsh -File install.ps1 -Ref <rama|tag>`.
+Con `irm | iex` no se pasan banderas: fija antes `$env:THEME = 'osaka-jade'`
+(equivale a `-Theme osaka-jade`) y lo mismo para `NUI_ONLY`, `NUI_DRY_RUN`, etc.
 
 `install.ps1` baja el repo como ZIP a un temporal, hace `Unblock-File` sobre los
 scripts descargados y ejecuta `bootstrap.ps1`. No deja clon en disco.
@@ -34,6 +36,7 @@ scripts descargados y ejecuta `bootstrap.ps1`. No deja clon en disco.
 |---|---|
 | `Requisitos del sistema` | Comprueba SO, arquitectura, PowerShell, winget y PATH. |
 | `Dependencias base` | git, python (con shim `python3`), OpenSSH y PowerShell 7. |
+| `Tema` | Select del tema activo (generado desde `config/theme/*.env`, con preview BG/FG). Fija `THEME_ENV_FILE` (env + registro User) y corre `apply-theme.ps1`: perfil, `theme.gitconfig`, lazygit (`%AppData%\lazygit\config.yml`, con migracion unica + backup de configs viejas sin header), herdr/nvim si existen, manifiesto (`layers`) y OpenCode `cli.json`. Las capas tmux/fastfetch/yazi/btop no existen en Windows nativo (sin configs alli). Se puede saltar con `-Theme <nombre>` o `$env:THEME`; default: tema activo, si no dracula. |
 | `Fuente (JetBrains Mono Nerd)` | ZIP v3.4.0 a `%LOCALAPPDATA%\Microsoft\Windows\Fonts` + registro HKCU. |
 | `Identidad Git (SSH)` | Claves ed25519, ACLs, perfiles por cuenta y manifiesto JSON. |
 | `Registrar y probar llaves SSH` | Portapapeles, navegador y `ssh -T` con host keys pinnadas. |
@@ -42,10 +45,9 @@ scripts descargados y ejecuta `bootstrap.ps1`. No deja clon en disco.
 | `Actualizar gestor de Node (opcional)` | Actualiza fnm. |
 | `OpenCode` | `npm install -g @opencode/cli` (sin ZIP: así `opencode update --method npm` funciona). |
 | `Restaurar configuracion` | Assets publicos a `~/.config/opencode` + `npm install`. |
-| `Windows Terminal (tema)` | Esquema Dracula y fuente Nerd en `settings.json`. |
+| `Windows Terminal (tema)` | Esquema del tema elegido (fragmentos `config/windows-terminal/*.json`) y fuente Nerd en `settings.json`. |
 | `graphify` | Copia la skill a `~/.config/opencode/skills`. |
-| `oh-my-posh` | Prompt con `dracula.omp.json` vendorizado. |
-| `Tema (Dracula)` | Perfil, `theme.gitconfig`, manifiesto y OpenCode. |
+| `oh-my-posh` | Prompt con el `<THEME_OMP_THEME>.omp.json` del repo (`vscode`, `dracula`, `jade-crane-dark` u `osaka-jade`). |
 | `herdr` | Instalador oficial. |
 | `Wrappers` | `sync-dotfiles.ps1` y `sync-dotfiles.cmd`. |
 | `Verificacion final` | Binarios, versiones, bloques de perfil, PATH y doctor. |
@@ -59,9 +61,9 @@ Todo lo gestionado vive en `~/.config/enviroment-dotfiles`:
 ~/.config/enviroment-dotfiles/
 ├── bin/            nui.exe, sync-dotfiles.ps1/.cmd, python3.cmd
 ├── env.ps1         PATH idempotente (lo carga $PROFILE)
-├── theme/          copia de config/theme/dracula.env
-├── themes/oh-my-posh/dracula.omp.json
-├── windows-terminal/dracula.json
+├── theme/          copia de config/theme/*.env (la del tema elegido)
+├── themes/oh-my-posh/<THEME_OMP_THEME>.omp.json
+├── windows-terminal/<tema>.json (fragmento de esquema)
 ├── logs/           un archivo por paso y por ejecucion
 ├── state/          resultados de formulario y confirmaciones
 ├── backups/        un respaldo por archivo y ejecucion
@@ -120,17 +122,23 @@ en `bin/SHA256SUMS` y el instalador lo verifica antes de ejecutarlo.
 
 El prompt es el puerto de `vscode`, el tema que usa oh-my-bash en Linux/WSL:
 `usuario ➜ ruta (rama) $`, con los colores por slot ANSI (`0;32`, `1;34`,
-`0;36`, `1;31`, `1;33`) que salen de `config/theme/dracula.env`. Se elige con
-`THEME_OMP_THEME` en ese mismo archivo:
+`0;36`, `1;31`, `1;33`) que salen del `.env` elegido en `config/theme/*.env`.
+Se elige con `THEME_OMP_THEME` en ese mismo archivo:
 
 | Valor | Aspecto |
 |---|---|
-| `vscode` (por defecto) | identico al de oh-my-bash, sin powerline |
+| `vscode` (default de dracula.env) | identico al de oh-my-bash, sin powerline |
 | `dracula` | powerline Dracula con hora/rama/node |
+| `jade-crane-dark` | powerline con la paleta Jade Crane Dark |
+| `osaka-jade` | powerline con la paleta Osaka Jade |
 
-Tras cambiarlo, relanza `-Only "oh-my-posh"` (el fichero se copia a
+Tras cambiarlo (o cambiar de tema con `-Theme`/`set-theme`), relanza
+`-Only "Tema"` —o `-Only "oh-my-posh"` solo para el prompt— (el fichero se copia a
 `~/.config/enviroment-dotfiles/themes/oh-my-posh/<tema>.omp.json` y el bloque del
-perfil se reescribe solo).
+perfil se reescribe solo). Desde una consola PowerShell ya abierta,
+`Set-Theme <tema>` (la funcion que el propio bloque del perfil define) aplica y
+refresca `$env:THEME_*` en esa misma consola; sin la funcion todavia, ventana
+nueva.
 
 **El panel se ve como texto plano.** Consola legacy sin VT o terminal menor de
 64x14. Usa Windows Terminal o fuerza el modo texto con `-Plain`.
@@ -200,7 +208,8 @@ No hay desinstalador automatico. Para revertir:
 
 ## Atribuciones
 
-- `dracula.omp.json`: oh-my-posh (MIT). Los colores salen de
-  `config/theme/dracula.env`.
+- `dracula.omp.json` (y los puertos `jade-crane-dark`/`osaka-jade`):
+  oh-my-posh (MIT). Los colores salen del `.env` activo en `config/theme/*.env`.
 - JetBrainsMono Nerd Font v3.4.0: `ryanoasis/nerd-fonts` (MIT).
-- Esquema Dracula de Windows Terminal: generado desde la misma paleta.
+- Esquemas de Windows Terminal: generados desde la misma paleta
+  (`config/windows-terminal/<tema>.json`).

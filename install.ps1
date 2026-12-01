@@ -18,6 +18,7 @@
 #   -Only <texto> / $env:NUI_ONLY
 #   -MachineScope / $env:DOTFILES_MACHINE_SCOPE=1
 #   -NodeManager fnm|node / $env:DOTFILES_NODE_MANAGER
+#   -Theme <nombre> / $env:THEME         tema del paso "Tema" (default: activo)
 #
 # Seguridad:
 #   - el ZIP se descarga por HTTPS con TLS 1.2 forzado;
@@ -39,6 +40,7 @@ param(
     [switch]$Plain,
     [string]$NodeManager,
     [string]$Only,
+    [string]$Theme,
     [string]$BaseUrl
 )
 
@@ -65,6 +67,7 @@ if ($env:REPO_ZIP_URL) { $zipUrl = $env:REPO_ZIP_URL }
 
 if (-not $NodeManager) { $NodeManager = if ($env:DOTFILES_NODE_MANAGER) { $env:DOTFILES_NODE_MANAGER } else { 'fnm' } }
 $onlyVal = if ($Only) { $Only } else { $env:NUI_ONLY }
+if (-not $Theme) { $Theme = $env:THEME }
 
 # --- gate de plataforma ----------------------------------------------------
 
@@ -207,6 +210,7 @@ try {
     if ($Plain) { $bootArgs += '-Plain' }
     if ($NodeManager) { $bootArgs += @('-NodeManager', $NodeManager) }
     if ($onlyVal) { $bootArgs += @('-Only', $onlyVal) }
+    if ($Theme) { $bootArgs += @('-Theme', $Theme) }
 
     if ($self -and $self -match 'pwsh(\.exe)?$') {
         & $self @bootArgs

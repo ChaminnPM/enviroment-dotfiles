@@ -1,9 +1,6 @@
-# Generado por scripts/apply-theme.sh desde config/theme/dracula.env.
+# Generado por scripts/apply-theme.sh desde el tema activo (config/theme/*.env).
 # Tema: {{THEME_NAME}}. No editar a mano: se regenera en cada instalacion.
 # Referencia: https://github.com/alacritty/alacritty/blob/master/extra/alacritty.toml
-
-[general]
-live_config_reload = true
 
 [font]
 size = {{THEME_FONT_SIZE}}
@@ -27,6 +24,30 @@ style = "Bold Italic"
 background = '{{THEME_BG}}'
 foreground = '{{THEME_FG}}'
 
+[colors.cursor]
+text   = '{{THEME_BG}}'
+cursor = '{{THEME_CURSOR}}'
+
+[colors.vi_mode_cursor]
+text   = '{{THEME_BG}}'
+cursor = '{{THEME_CURSOR}}'
+
+[colors.search.matches]
+foreground = '{{THEME_BG}}'
+background = '{{THEME_YELLOW}}'
+
+[colors.search.focused_match]
+foreground = '{{THEME_BG}}'
+background = '{{THEME_RED}}'
+
+[colors.footer_bar]
+foreground = '{{THEME_BG}}'
+background = '{{THEME_FG}}'
+
+[colors.selection]
+text       = '{{THEME_SELECTION_FG}}'
+background = '{{THEME_SELECTION_BG}}'
+
 [colors.normal]
 black   = '{{THEME_BLACK_DARKER}}'
 red     = '{{THEME_RED}}'
@@ -46,10 +67,3 @@ blue    = '{{THEME_BRIGHT_BLUE}}'
 magenta = '{{THEME_BRIGHT_MAGENTA}}'
 cyan    = '{{THEME_BRIGHT_CYAN}}'
 white   = '{{THEME_BRIGHT_WHITE}}'
-
-[colors.selection]
-text       = 'CellForeground'
-background = '{{THEME_CURRENT}}'
-
-[colors.cursor]
-cursor = '{{THEME_PURPLE}}'

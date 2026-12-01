@@ -120,6 +120,33 @@ nombre que difiere a proposito es el del terminal:
 |---|---|---|
 | `Alacritty (opcional)` | `Alacritty (opcional)` | `Windows Terminal (tema)` |
 
+El paso `Tema` (antes `Tema (Dracula)`) es pre-requisito del resto de capas de
+color: se registro movido a la posicion inmediata posterior a
+`Dependencias base` y lleva `inputs: [select tema]` (single, opciones
+generadas desde `config/theme/*.env` con preview `nombre — BG/FG`). Su eleccion
+propaga por dos vias: `apply-theme.{sh,ps1}` persiste `THEME_ENV_FILE` (bloque
+gestionado de `~/.bashrc` / registro User + perfil PS) y el cuerpo del paso
+reescribe la linea `export THEME_ENV_FILE=` en `NUI_ENV_FILE`, que el preambulo
+de cada paso posterior fuentea. Con `-Only/--only` que excluye el paso no debe
+declararse su formulario (los inputs del DSL se pegan al siguiente paso).
+El panel nui NO se recompila por tema: `ui/theme_generated.go` queda con
+dracula estatico (decision de alcance; ver comento en `ui/render.go`).
+Cambiar de tema fuera del instalador: `set-theme <nombre>`
+(README "Cambiar de tema"). Al aplicar recarga en vivo lo automatizable:
+funcion `set-theme` en el bloque de `~/.bashrc` (re-fuentea el bloque),
+`tmux source-file ~/.config/tmux/dotfiles-theme.conf` si hay servidor y
+`herdr server reload-config` si el server corre (`--no-reload` lo desactiva);
+lo demas queda como "ventana/app nueva" en la tabla. En Windows,
+`apply-theme.ps1` escribe ademas la funcion `Set-Theme` en el bloque gestionado
+del perfil (espejo de la funcion bash). `apply-theme.sh` gestiona ademas las capas tmux
+(`~/.config/tmux/dotfiles-theme.conf` + linea `source-file` en `tmux.conf`),
+fastfetch (`config.jsonc`), yazi (`theme.toml`) y btop
+(`themes/<tema>.theme` + linea `color_theme`): primera corrida migra configs
+viejas sin header con backup lateral `.bak-YYYYMMDD`. Falta dircolors de
+osaka-jade a proposito (`config/theme/osaka-jade.dircolors` no existe aun).
+`tests/theme-doctor.sh` reporta hex de temas no activos u huerfanos en las
+capas vivas.
+
 ## 7. Reglas de seguridad del runner
 
 - Ningun dato del usuario se interpola en una cadena de shell: argv literal o

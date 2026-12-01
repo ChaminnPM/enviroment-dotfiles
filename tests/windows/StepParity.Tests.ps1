@@ -33,6 +33,9 @@ BeforeAll {
     $script:Map = @(
         @{ sh = 'Credenciales sudo';             ps = 'Requisitos del sistema' },
         @{ sh = 'Dependencias base';             ps = 'Dependencias base' },
+        # "Tema" abrio el panel (reemplaza al viejo "Tema (Dracula)" final):
+        # los pasos de Fuente/terminal/prompt leen la eleccion del paso 3.
+        @{ sh = 'Tema';                          ps = 'Tema' },
         @{ sh = 'Fuente (JetBrains Mono Nerd)';  ps = 'Fuente (JetBrains Mono Nerd)' },
         @{ sh = 'Identidad Git (SSH)';           ps = 'Identidad Git (SSH)' },
         @{ sh = 'Registrar y probar llaves SSH'; ps = 'Registrar y probar llaves SSH' },
@@ -44,7 +47,6 @@ BeforeAll {
         @{ sh = 'Alacritty (opcional)';          ps = 'Windows Terminal (tema)' },
         @{ sh = 'graphify';                      ps = 'graphify' },
         @{ sh = 'oh-my-bash';                    ps = 'oh-my-posh' },
-        @{ sh = 'Tema (Dracula)';                ps = 'Tema (Dracula)' },
         @{ sh = 'herdr';                         ps = 'herdr' },
         @{ sh = 'Wrappers';                      ps = 'Wrappers' },
         @{ sh = 'Verificacion final';            ps = 'Verificacion final' },
@@ -92,13 +94,32 @@ Describe 'Paridad de pasos entre capas' {
     It 'los pasos obligatorios de bash siguen siendolo en Windows' {
         $obligatorios = @('Dependencias base', 'Paquetes custom', 'OpenCode',
             'Restaurar configuracion', 'graphify', 'herdr', 'Wrappers',
-            'Persistencia de entorno', 'Tema (Dracula)', 'Node + gestor de versiones')
+            'Persistencia de entorno', 'Tema', 'Node + gestor de versiones')
         foreach ($t in $obligatorios) {
             $key = Format-DotfilesAsciiKey $t
             $step = @($script:Plan.steps | Where-Object { (Format-DotfilesAsciiKey $_.title) -eq $key })
             $step.Count | Should -Be 1 -Because "el paso '$t' debe existir"
             $step[0].optional | Should -BeFalse -Because "el paso '$t' no puede ser opcional"
         }
+    }
+
+    It 'el paso Tema abre el panel con un select de un solo valor' {
+        # Contrato del selector (plan theme-selector-instalador): un select
+        # single generado desde config/theme/*.env, no un many.
+        $key = Format-DotfilesAsciiKey 'Tema'
+        $step = @($script:Plan.steps | Where-Object { (Format-DotfilesAsciiKey $_.title) -eq $key })
+        $step.Count | Should -Be 1
+        $step[0].optional | Should -BeFalse
+        $inputs = @($step[0].inputs)
+        $inputs.Count | Should -Be 1 -Because 'el paso Tema declara su formulario'
+        $inputs[0].type | Should -Be 'select'
+        $inputs[0].name | Should -Be 'tema'
+        $inputs[0].multi | Should -BeFalse -Because 'el tema es un valor unico'
+        @($inputs[0].options).Count | Should -BeGreaterOrEqual 3 -Because 'la lista sale de config/theme/*.env'
+        # y va antes del terminal y del prompt (la eleccion debe alcanzarles)
+        $i = [array]::IndexOf($script:PsKeys, $key)
+        $w = [array]::IndexOf($script:PsKeys, (Format-DotfilesAsciiKey 'Windows Terminal (tema)'))
+        $i | Should -BeLessThan $w -Because 'Tema se aplica antes que WT'
     }
 
     It 'los pasos que pueden fallar sin red son opcionales' {

@@ -7,6 +7,8 @@ LOG_DIR="${LOG_DIR:-$HOME/.local/state/enviroment-dotfiles/logs}"
 
 # shellcheck source=scripts/lib/ui.sh
 source "$REPO_DIR/scripts/lib/ui.sh"
+# shellcheck source=scripts/lib/theme.sh
+source "$REPO_DIR/scripts/lib/theme.sh"
 export UI_APP_TITLE="AGENTS ENVIRONMENT"
 export REPO_DIR OPENCODE_DIR LOG_DIR
 ensure_log_dir
@@ -14,6 +16,7 @@ ensure_log_dir
 VERBOSE="${VERBOSE:-0}"
 SKIP_GIT_IDENTITY="${SKIP_GIT_IDENTITY:-0}"
 ONLY_STEP="${ONLY_STEP:-}"
+THEME="${THEME:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --verbose) VERBOSE=1; export VERBOSE ;;
@@ -23,6 +26,8 @@ while [[ $# -gt 0 ]]; do
     --no-color) NUI_NO_COLOR=1; export NUI_NO_COLOR; export NO_COLOR=1 ;;
     --only) shift; ONLY_STEP="${1:-}"; export NUI_ONLY="$ONLY_STEP" ;;
     --only=*) ONLY_STEP="${1#*=}"; export NUI_ONLY="$ONLY_STEP" ;;
+    --theme=*) THEME="${1#*=}" ;;
+    --theme) shift; THEME="${1:-}" ;;
     -h|--help)
       cat <<'HELP'
 Uso: bootstrap.sh [opciones]
@@ -33,6 +38,8 @@ Uso: bootstrap.sh [opciones]
   --non-interactive    no hace preguntas; usa defaults y modo texto
   --no-color           desactiva color (equivale a NO_COLOR=1)
   --only <texto>       ejecuta solo los pasos cuyo titulo contenga <texto>
+  --theme <nombre>     tema del paso "Tema" (tambien via env THEME o
+                       THEME_ENV_FILE; default: tema activo, si no dracula)
   -h, --help           esta ayuda
 
 Solo Linux y WSL. En Windows nativo existe bootstrap.ps1 (docs/WINDOWS.md).
@@ -43,6 +50,15 @@ HELP
   esac
   shift
 done
+
+# Validacion del tema ANTES de tocar nada (instalador o env THEME): nombre de
+# config/theme/*.env + whitelisting de caracteres.
+if [ -n "$THEME" ] && ! theme_valid_name "$THEME"; then
+  printf 'ERROR: tema %s no existe. Disponibles: %s\n' \
+    "$THEME" "$(theme_available_names | paste -sd, -)" >&2
+  exit 2
+fi
+export THEME
 
 if command -v dotfiles_assert_supported >/dev/null 2>&1; then
   dotfiles_assert_supported || exit 1
@@ -122,7 +138,7 @@ export APT_PKGS_STR
 
 # --- plan de pasos -------------------------------------------------------
 ui_panel_begin
-ui_panel_note "Comandos: sync-dotfiles pull/push"
+ui_panel_note "Comandos: sync-dotfiles pull/push; set-theme <nombre> (ver tambien set-theme --list)"
 ui_panel_note "PATH persistido automaticamente en ~/.bashrc; abre una terminal nueva para cargarlo (no uses exec \$SHELL: reemplaza la shell y puede cerrar la terminal)"
 
 ui_panel_step "Credenciales sudo" --optional --interactive --estimate 15 <<'EOF'
@@ -257,6 +273,69 @@ if ! command -v git >/dev/null 2>&1; then
   exit 1
 fi
 echo "Dependencias base listas"
+EOF
+
+# --- tema -------------------------------------------------------------------
+# El paso "Tema" va al inicio (justo tras "Dependencias base"): todo lo
+# posterior (Fuente, Alacritty, oh-my-bash) debe leer la eleccion. La eleccion
+# persiste via apply-theme.sh (linea THEME_ENV_FILE del bloque gestionado de
+# ~/.bashrc) y se propaga dentro del panel por NUI_ENV_FILE, que el runner
+# fuentea en cada paso hijo (scripts/lib/ui.sh, preambulo de ui_panel_step).
+# Con --only que excluye el paso NO se declara el formulario: los inputs del DSL
+# se asocian al SIGUIENTE paso registrado y leaksarian a otro formulario.
+_tema_in_plan=1
+if [ -n "${NUI_ONLY:-}" ]; then
+  case "Tema" in
+    *"$NUI_ONLY"*) ;;
+    *) _tema_in_plan=0 ;;
+  esac
+fi
+if [ "$_tema_in_plan" = "1" ] && [ "${NUI_NONINTERACTIVE:-0}" != "1" ]; then
+  _tema_actual="$(theme_default_name)"
+  ui_panel_inputs < <({
+    printf 'select tema Elige el tema del entorno:\n'
+    for _f in "$REPO_DIR"/config/theme/*.env; do
+      _n="$(basename "$_f" .env)"
+      _bg="$(grep -m1 '^THEME_BG=' "$_f" | cut -d= -f2- | tr -d "\"'")"
+      _fg="$(grep -m1 '^THEME_FG=' "$_f" | cut -d= -f2- | tr -d "\"'")"
+      printf 'option tema %s — %s/%s\n' "$_n" "$_bg" "$_fg"
+      if [ "$_n" = "$_tema_actual" ]; then
+        printf 'default tema %s — %s/%s\n' "$_n" "$_bg" "$_fg"
+      fi
+    done
+  })
+fi
+ui_panel_step "Tema" --estimate 15 <<'EOF'
+# shellcheck source=lib/theme.sh
+source "$REPO_DIR/scripts/lib/theme.sh"
+if [ -n "${NUI_STEP_RESULT:-}" ] && [ -f "$NUI_STEP_RESULT" ]; then
+  # shellcheck disable=SC1090
+  . "$NUI_STEP_RESULT"
+fi
+# El option lleva "nombre — BG/FG": el nombre es el primer campo.
+TEMA_SEL="${tema:-}"
+TEMA_SEL="${TEMA_SEL%% *}"
+if [ -z "$TEMA_SEL" ]; then TEMA_SEL="${THEME:-}"; fi
+if [ -z "$TEMA_SEL" ]; then TEMA_SEL="$(theme_default_name)"; fi
+if ! theme_valid_name "$TEMA_SEL"; then
+  TEMA_SEL="$(theme_default_name)"
+  echo "##warn seleccion de tema no valida; se usa el tema activo ($TEMA_SEL)"
+fi
+export THEME_ENV_FILE="$REPO_DIR/config/theme/$TEMA_SEL.env"
+echo "##log Tema seleccionado: $TEMA_SEL"
+# Propagacion hacia adelante dentro del panel (los pasos hijos fuentean
+# NUI_ENV_FILE). Se reescribe la linea en cada corrida: env.sh persiste entre
+# ejecuciones y un cambio de tema debe ganar.
+if [ -n "${NUI_ENV_FILE:-}" ]; then
+  mkdir -p "$(dirname "$NUI_ENV_FILE")" 2>/dev/null || true
+  touch "$NUI_ENV_FILE" 2>/dev/null || true
+  if grep -q '^export THEME_ENV_FILE=' "$NUI_ENV_FILE" 2>/dev/null; then
+    sed -i "s|^export THEME_ENV_FILE=.*|export THEME_ENV_FILE=\"$THEME_ENV_FILE\"|" "$NUI_ENV_FILE"
+  else
+    printf 'export THEME_ENV_FILE="%s"\n' "$THEME_ENV_FILE" >> "$NUI_ENV_FILE"
+  fi
+fi
+bash "$REPO_DIR/scripts/apply-theme.sh"
 EOF
 
 # La fuente se instala antes de configurar Alacritty para que el terminal
@@ -812,7 +891,7 @@ echo "Configuración restaurada"
 EOF
 
 ui_panel_step "Alacritty (opcional)" --optional --estimate 5 <<'EOF'
-# Plantillas + paleta centralizadas en apply-theme.sh (config/theme/dracula.env).
+# Plantillas + paleta centralizadas en apply-theme.sh (config/theme/*.env).
 bash "$REPO_DIR/scripts/apply-theme.sh" --alacritty
 EOF
 
@@ -863,14 +942,26 @@ if ! dotfiles_managed_block "$HOME/.bashrc" "$osh_header" "$osh_footer" append \
   exit 1
 fi
 rm -f "$osh_tmp"
+
+# Iconos en los listados: eza (del paso de paquetes) a traves de
+# ~/.bash_aliases, que .bashrc carga antes de oh-my-bash.
+aliases_src="$REPO_DIR/config/bash/bash_aliases"
+aliases_dst="$HOME/.bash_aliases"
+if [ -e "$aliases_dst" ] && [ ! -L "$aliases_dst" ]; then
+  echo "##warn ~/.bash_aliases es un archivo propio; no se modifico"
+else
+  aliases_cur="$(readlink -f "$aliases_dst" 2>/dev/null || true)"
+  if [ -n "$aliases_cur" ] && [ "$aliases_cur" != "$aliases_src" ]; then
+    echo "##warn ~/.bash_aliases apunta a $aliases_cur; no se modifico"
+  else
+    ln -sfn "$aliases_src" "$aliases_dst"
+  fi
+fi
+
 echo "oh-my-bash listo (tema $OMB_THEME)"
 EOF
 
-# Se ejecuta al final para que el tema alcance tambien los paquetes custom
-# instalados arriba (bat, eza, fzf) y los snippets de shell ya generados.
-ui_panel_step "Tema (Dracula)" --estimate 15 <<'EOF'
-bash "$REPO_DIR/scripts/apply-theme.sh"
-EOF
+# El tema se elige y aplica al inicio del panel (paso "Tema"): ver arriba.
 
 ui_panel_step "herdr" --estimate 45 <<'EOF'
 # shellcheck source=lib/dotfiles.sh
@@ -952,7 +1043,14 @@ fi
 bash "\$_sync_tmp/repo/scripts/sync.sh" "\$@"
 WRAP
 chmod 755 "$HOME/.local/bin/sync-dotfiles"
-echo "sync-dotfiles instalado"
+# set-theme: cambio rapido de tema (valida, persiste bashrc, reaplica capas,
+# cli.json x3 e interop Windows). Wrapper local sobre el script del repo.
+cat > "$HOME/.local/bin/set-theme" <<WRAP
+#!/usr/bin/env bash
+exec bash '$REPO_DIR/scripts/set-theme.sh' "\$@"
+WRAP
+chmod 755 "$HOME/.local/bin/set-theme"
+echo "sync-dotfiles y set-theme instalados"
 EOF
 
 ui_panel_step "Verificación final" --optional --estimate 20 <<'EOF'

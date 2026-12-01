@@ -1,13 +1,14 @@
-# theme.psm1 - tema canonico (Dracula + JetBrainsMono Nerd Font) en Windows.
+# theme.psm1 - tema canonico del entorno en Windows.
 #
-# Fuente unica de verdad: config/theme/dracula.env. Este modulo solo sabe leer
-# ese archivo, instalar la fuente en el sitio que impone Windows y renderizar
-# plantillas; no duplica colores.
+# Fuente unica de verdad: el .env elegido (THEME_ENV_FILE -> registro User ->
+# manifiesto theme.json -> config/theme/dracula.env como ultimo recurso).
+# Este modulo solo sabe leer ese archivo, instalar la fuente en el sitio que
+# impone Windows y renderizar plantillas; no duplica colores.
 #
 # Diferencias frente a theme.sh (Linux/WSL):
 #   - no existe fontconfig: la deteccion es registro HKCU + carpeta de fuentes
 #     de usuario;
-#   - el terminal objetivo es Windows Terminal (no Alacritty);
+#   - los terminales objetivo son Windows Terminal y Alacritty (%APPDATA%);
 #   - el perfil de shell es PowerShell, no ~/.bashrc.
 
 Set-StrictMode -Version 2.0
@@ -19,10 +20,50 @@ if (-not (Get-Command Get-DotfilesPaths -ErrorAction SilentlyContinue)) {
 
 # --- tokens ----------------------------------------------------------------
 
+# Get-DotfilesThemeNames: lista de temas disponibles. Fuente unica:
+# config/theme/*.env (repo primero, luego las copias sincronizadas).
+function Get-DotfilesThemeNames {
+    $paths = Get-DotfilesPaths
+    $names = New-Object System.Collections.Generic.HashSet[string]
+    $scans = @(
+        (Join-DotfilesPath -Base $paths.RepoDir -Child 'config/theme/*.env'),
+        (Join-DotfilesPath -Base $paths.OpenCodeDir -Child 'theme/*.env'),
+        (Join-Path $paths.ThemeDir '*.env')
+    )
+    foreach ($scan in $scans) {
+        foreach ($f in @(Get-ChildItem -Path $scan -File -ErrorAction SilentlyContinue)) {
+            $n = [IO.Path]::GetFileNameWithoutExtension($f.Name)
+            if ($n -match '^[a-z0-9][a-z0-9._-]*$') { [void]$names.Add($n) }
+        }
+    }
+    return @($names | Sort-Object)
+}
+
+function Test-DotfilesThemeName {
+    param([string]$Name)
+    if (-not $Name -or $Name -notmatch '^[a-z0-9][a-z0-9._-]*$') { return $false }
+    return (@(Get-DotfilesThemeNames) -contains $Name)
+}
+
 function Get-DotfilesThemeEnvFile {
     $paths = Get-DotfilesPaths
+    # Manifiesto: tema persistido por apply-theme.ps1 (ultima opcion antes de
+    # caer al default historico dracula).
+    $manifestEnv = $null
+    if (Test-Path -LiteralPath $paths.ThemeManifest -PathType Leaf) {
+        try {
+            $m = Read-DotfilesJson -Path $paths.ThemeManifest -AsHashtable
+            # Test-DotfilesKey: en 5.1 el JSON analizado es OrderedDictionary
+            # (sin ContainsKey); en PS7, Dictionary (sin Contains).
+            if ($m -and (Test-DotfilesKey -Map $m -Key 'env_file')) { $manifestEnv = [string]$m['env_file'] }
+        } catch { }
+    }
     $candidates = @(
         $env:THEME_ENV_FILE,
+        # Lanzado desde WSL (interop), el proceso no hereda las variables de
+        # usuario de Windows: se leen del registro para no caer en Dracula.
+        [Environment]::GetEnvironmentVariable('THEME_ENV_FILE', 'User'),
+        $manifestEnv,
         (Join-DotfilesPath -Base $paths.RepoDir -Child 'config/theme/dracula.env'),
         (Join-DotfilesPath -Base $paths.OpenCodeDir -Child 'theme/dracula.env'),
         (Join-Path $paths.ThemeDir 'dracula.env')
@@ -31,6 +72,18 @@ function Get-DotfilesThemeEnvFile {
         if ($c -and (Test-Path -LiteralPath $c -PathType Leaf)) { return $c }
     }
     return $null
+}
+
+# Get-DotfilesThemeDefaultName: nombre del tema activo sin preguntar.
+# -Theme/argumento lo resuelve el llamador; aqui: env -> registro -> manifiesto
+# -> dracula (mismo orden de candidatos que Get-DotfilesThemeEnvFile).
+function Get-DotfilesThemeDefaultName {
+    $file = Get-DotfilesThemeEnvFile
+    if ($file) {
+        $n = [IO.Path]::GetFileNameWithoutExtension($file)
+        if (Test-DotfilesThemeName -Name $n) { return $n }
+    }
+    return 'dracula'
 }
 
 # Read-DotfilesTheme devuelve una tabla hash con los tokens, con defaults
@@ -50,6 +103,11 @@ function Read-DotfilesTheme {
         THEME_PURPLE         = '#bd93f9'
         THEME_PINK           = '#ff79c6'
         THEME_CYAN           = '#8be9fd'
+        THEME_CURSOR         = '#f8f8f2'
+        THEME_SELECTION_BG   = '#44475a'
+        THEME_SELECTION_FG   = '#f8f8f2'
+        THEME_ACCENT         = '#bd93f9'
+        THEME_ACCENT_2       = '#ff79c6'
         THEME_BRIGHT_BLACK   = '#6272a4'
         THEME_BRIGHT_RED     = '#ff6e6e'
         THEME_BRIGHT_GREEN   = '#69ff94'
@@ -58,6 +116,14 @@ function Read-DotfilesTheme {
         THEME_BRIGHT_MAGENTA = '#ff92df'
         THEME_BRIGHT_CYAN    = '#a4ffff'
         THEME_BRIGHT_WHITE   = '#ffffff'
+        THEME_DIFF_ADD_BG    = '#2d433e'
+        THEME_DIFF_DELETE_BG = '#422f3a'
+        THEME_BORDER         = '#5c5d65'
+        THEME_NVIM_BG_LIGHT  = '#383a45'
+        THEME_NVIM_BG_D      = '#242631'
+        THEME_NVIM_LIGHT_GREY = '#9ea7c3'
+        THEME_DIFF_CHANGE_BG = '#34414e'
+        THEME_DIFF_TEXT_BG   = '#3d5461'
         THEME_FONT_FAMILY    = 'JetBrainsMono Nerd Font'
         THEME_FONT_SIZE      = '10.0'
         THEME_NERD_VERSION   = 'v3.4.0'
@@ -65,6 +131,7 @@ function Read-DotfilesTheme {
         THEME_NERD_ASSET     = 'JetBrainsMono.zip'
         THEME_OMB_THEME      = 'vscode'
         THEME_OMP_THEME      = 'vscode'
+        THEME_BAT_THEME      = 'Dracula'
         THEME_EZA_COLORS     = ''
         THEME_FZF_OPTS       = ''
     }
@@ -93,12 +160,21 @@ function Set-DotfilesThemeEnv {
 function Write-DotfilesThemeManifest {
     param([hashtable]$Theme)
     $paths = Get-DotfilesPaths
+    $envFile = if (Test-DotfilesKey -Map $Theme -Key '__file') { [string]$Theme['__file'] } else { $null }
     $obj = [ordered]@{
         theme        = $Theme.THEME_NAME
         font         = $Theme.THEME_FONT_FAMILY
         nerd_version = $Theme.THEME_NERD_VERSION
         applied      = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        env_file     = $envFile
     }
+    # Capas gestionadas: apply-theme.ps1 exporta THEME_LAYER_<HERRAMIENTA>=<ruta>
+    # al generar cada archivo (espejo de theme_write_manifest en bash).
+    $layers = [ordered]@{}
+    foreach ($e in Get-ChildItem env: | Where-Object { $_.Name -like 'THEME_LAYER_*' } | Sort-Object Name) {
+        $layers[$e.Name.Substring('THEME_LAYER_'.Length).ToLowerInvariant()] = $e.Value
+    }
+    if ($layers.Count -gt 0) { $obj['layers'] = $layers }
     Write-DotfilesJson -Path $paths.ThemeManifest -Object $obj | Out-Null
     return $paths.ThemeManifest
 }
@@ -319,7 +395,11 @@ function Get-DotfilesRenderedTemplate {
 function Get-DotfilesWindowsTerminalScheme {
     param([hashtable]$Theme)
     $paths = Get-DotfilesPaths
-    $frag = Join-DotfilesPath -Base $paths.RepoDir -Child 'config/windows-terminal/dracula.json'
+    $themeName = if ($Theme.THEME_NAME) { $Theme.THEME_NAME } else { 'dracula' }
+    $frag = Join-DotfilesPath -Base $paths.RepoDir -Child "config/windows-terminal/$themeName.json"
+    if (-not (Test-Path -LiteralPath $frag -PathType Leaf)) {
+        $frag = Join-DotfilesPath -Base $paths.RepoDir -Child 'config/windows-terminal/dracula.json'
+    }
     if (Test-Path -LiteralPath $frag -PathType Leaf) {
         $data = Read-DotfilesJson -Path $frag -AsHashtable
         $scheme = [ordered]@{}
@@ -330,7 +410,8 @@ function Get-DotfilesWindowsTerminalScheme {
         }
         if (Test-DotfilesKey -Map $scheme -Key 'name') { return $scheme }
     }
-    # Fallback: se construye desde dracula.env si el fragmento no esta.
+    # Fallback: se construye desde los tokens del tema activo si el fragmento
+    # versionado config/windows-terminal/<tema>.json no esta.
     # Se respeta la paleta oficial de Dracula para terminal: el slot ANSI "blue"
     # es el violeta (#bd93f9) y "purple" el rosa (#ff79c6). Antes faltaba "blue"
     # y Windows Terminal rechazaba el colorScheme del perfil.
@@ -400,15 +481,15 @@ function Set-DotfilesWindowsTerminalTheme {
     $raw = Get-DotfilesFileText -Path $settings
     $data = ConvertFrom-DotfilesJsonC -Text $raw
     if ($null -eq $data) {
-        return [pscustomobject]@{ ok = $false; skipped = $false; detail = "no se pudo analizar $settings; aplica manualmente el fragmento config/windows-terminal/dracula.json" }
+        return [pscustomobject]@{ ok = $false; skipped = $false; detail = "no se pudo analizar $settings; aplica manualmente el fragmento config/windows-terminal/<tema>.json" }
     }
 
     $scheme = Get-DotfilesWindowsTerminalScheme -Theme $Theme
     if (-not (Test-DotfilesWindowsTerminalScheme -Scheme $scheme)) {
         # Mejor no tocar nada que dejar la terminal avisando en cada arranque.
-        return [pscustomobject]@{ ok = $false; skipped = $false; detail = 'el esquema Dracula esta incompleto (faltan colores ANSI); se deja settings.json sin tocar' }
+        return [pscustomobject]@{ ok = $false; skipped = $false; detail = "el esquema $($Theme.THEME_NAME) esta incompleto (faltan colores ANSI); se deja settings.json sin tocar" }
     }
-    # Se reemplaza el esquema Dracula existente en vez de duplicarlo: relanzar
+    # Se reemplaza el esquema activo existente en vez de duplicarlo: relanzar
     # el instalador no debe acumular esquemas con el mismo nombre.
     $schemes = @()
     if (Test-DotfilesKey -Map $data -Key 'schemes') {
@@ -461,7 +542,7 @@ function Set-DotfilesWindowsTerminalTheme {
             detail  = "no se pudo dejar $settings valido para Windows Terminal; se restauro el respaldo"
         }
     }
-    return [pscustomobject]@{ ok = $true; skipped = $false; detail = "Windows Terminal: esquema Dracula y fuente $($Theme.THEME_FONT_FAMILY) aplicados" }
+    return [pscustomobject]@{ ok = $true; skipped = $false; detail = "Windows Terminal: esquema $($Theme.THEME_NAME) y fuente $($Theme.THEME_FONT_FAMILY) aplicados" }
 }
 
 # ConvertFrom-DotfilesJsonC: settings.json de Windows Terminal admite

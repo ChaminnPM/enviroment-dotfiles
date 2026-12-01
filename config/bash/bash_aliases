@@ -1,0 +1,18 @@
+# Listados con iconos de tipo de archivo (eza), en paridad con el
+# Terminal-Icons que la capa Windows importa en los perfiles de PowerShell.
+# Se enlaza como ~/.bash_aliases, que ~/.bashrc carga antes de oh-my-bash.
+# shellcheck shell=bash
+if command -v eza >/dev/null 2>&1; then
+  # Con "check", oh-my-bash no pisa los alias que ya existen (por defecto usa
+  # "enable" y los reemplaza por los suyos de coreutils).
+  export OMB_DEFAULT_ALIASES=check
+  # "auto" jamas muestra iconos aqui: eza los detecta consultando al terminal
+  # (OSC/termquery) y ni Alacritty ni herdr responden, asi que cae en "never".
+  _dotfiles_eza='eza --icons=always --group-directories-first'
+  alias ls="$_dotfiles_eza"
+  alias ll="$_dotfiles_eza -lh"
+  alias la="$_dotfiles_eza -lah"
+  alias lsa="$_dotfiles_eza -lah"
+  alias l="$_dotfiles_eza -lah --sort=modified"
+  unset _dotfiles_eza
+fi

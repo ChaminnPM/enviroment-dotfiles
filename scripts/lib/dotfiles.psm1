@@ -1559,6 +1559,7 @@ function Get-DotfilesPublicPathList {
         'agents/net-qa.md',
         'agents/react-qa.md',
         'plugins/',
+        'themes/',
         'skills/generate-test-cases/',
         'skills/generate-tests/',
         'skills/graphify/',

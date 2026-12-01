@@ -34,7 +34,11 @@ param(
     # cuando la consola no soporta la TUI: imprime todo y no pierde errores.
     [switch]$Plain,
     [ValidateSet('fnm', 'node')][string]$NodeManager = 'fnm',
-    [string]$Title
+    [string]$Title,
+    # Tema del paso "Tema": nombre de config/theme/<tema>.env. Con `irm | iex`
+    # se pasa via $env:THEME. Default: tema activo (env/registro/manifiesto),
+    # si no dracula.
+    [string]$Theme
 )
 
 Set-StrictMode -Version 2.0
@@ -92,6 +96,14 @@ $env:DOTFILES_MACHINE_SCOPE = if ($MachineScope) { '1' } else { '0' }
 $env:DOTFILES_NODE_MANAGER = $NodeManager
 $env:DOTFILES_SKIP_GIT = if ($SkipGit) { '1' } else { '0' }
 $env:NUI_STEP_RESULT = $null
+
+# Validacion del tema antes de cualquier escritura (-Theme o $env:THEME).
+$ThemeReq = if ($Theme) { $Theme } elseif ($env:THEME) { $env:THEME } else { $null }
+if ($ThemeReq -and -not (Test-DotfilesThemeName -Name $ThemeReq)) {
+    Write-UiError "ERROR: tema '$ThemeReq' no existe. Disponibles: $(@(Get-DotfilesThemeNames) -join ', ')"
+    exit 2
+}
+if ($ThemeReq) { $env:THEME = $ThemeReq }
 
 Initialize-DotfilesUi -Paths $Paths
 
@@ -269,6 +281,83 @@ $panel = Add-DotfilesPanelStep -Panel $panel -Title 'Dependencias base' -Estimat
         Write-UiWarn 'OpenSSH Client no esta disponible; la identidad Git puede fallar'
     }
     'Dependencias base atendidas'
+}
+
+# --- 2b. tema ---------------------------------------------------------------
+# El paso "Tema" va al inicio (igual que bootstrap.sh): Fuente, Windows
+# Terminal y oh-my-posh leen despues Get-DotfilesThemeEnvFile, que prioriza
+# $env:THEME_ENV_FILE y el registro User que este paso escribe. Los titulos
+# viejos "Tema (Dracula)" dejaron de existir: --only/-Only usan "Tema".
+# Guardas: si -Only excluye el paso NO se declara el formulario (los inputs del
+# DSL se asocian al siguiente paso registrado), y en -NonInteractive no hay
+# formulario: se usa el tema ya activo. Etiquetas ASCII: bootstrap.ps1 corre
+# bajo 5.1 sin BOM y los guiones largos rompen la lectura del archivo.
+$TemaEnPlan = (-not $env:NUI_ONLY) -or (Test-DotfilesTitleMatch -Title 'Tema' -Filter $env:NUI_ONLY)
+if ($TemaEnPlan -and $env:NUI_NONINTERACTIVE -ne '1') {
+    $temaActual = if ($ThemeReq) { $ThemeReq } else { Get-DotfilesThemeDefaultName }
+    $dsl = "select tema Elige el tema del entorno:`n"
+    foreach ($n in @(Get-DotfilesThemeNames)) {
+        $f = Join-DotfilesPath -Base $RepoDir -Child "config/theme/$n.env"
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { continue }
+        $bg = ''; $fg = ''
+        foreach ($l in @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue)) {
+            if ($l -like 'THEME_BG=*') { $bg = ($l.Substring('THEME_BG='.Length)).Trim("'`"") }
+            if ($l -like 'THEME_FG=*') { $fg = ($l.Substring('THEME_FG='.Length)).Trim("'`"") }
+        }
+        $label = "$n - $bg/$fg"
+        $dsl += "option tema $label`n"
+        if ($n -eq $temaActual) { $dsl += "default tema $label`n" }
+    }
+    $panel = Add-DotfilesPanelInputDsl -Panel $panel -Text $dsl
+}
+$panel = Add-DotfilesPanelStep -Panel $panel -Title 'Tema' -Estimate 20 -Body {
+    # El preambulo auto-sourcea NUI_STEP_RESULT cuando el paso tiene inputs;
+    # en modo texto/no interactivo la variable puede no existir: Get-Variable.
+    $sel = $null
+    $temaVar = Get-Variable -Name 'tema' -ErrorAction SilentlyContinue
+    if ($temaVar -and $temaVar.Value) { $sel = ("$($temaVar.Value)" -split '\s+')[0] }
+    if (-not $sel) { $sel = if ($env:THEME) { $env:THEME } else { Get-DotfilesThemeDefaultName } }
+    if (-not (Test-DotfilesThemeName -Name $sel)) {
+        Write-UiWarn "seleccion de tema no valida ('$sel'); se usa el tema activo"
+        $sel = Get-DotfilesThemeDefaultName
+    }
+    $envFile = Join-DotfilesPath -Base $env:REPO_DIR -Child "config/theme/$sel.env"
+    $env:THEME_ENV_FILE = $envFile
+    Write-UiStepLog "Tema seleccionado: $sel"
+    # Persistencia (registro User): es exactamente lo que lee
+    # Get-DotfilesThemeEnvFile en procesos interop sin perfil. Con
+    # DOTFILES_HOME (sandbox de tests) se omite para no tocar la cuenta real.
+    if (-not $env:DOTFILES_HOME) {
+        try {
+            [Environment]::SetEnvironmentVariable('THEME_ENV_FILE', $envFile, 'User')
+        } catch {
+            Write-UiWarn "no se pudo escribir el registro User THEME_ENV_FILE: $($_.Exception.Message)"
+        }
+    }
+    # Propagacion hacia adelante dentro del panel: el preambulo de cada paso
+    # sourcea NUI_ENV_FILE (env.ps1). La linea se reescribe en cada corrida.
+    if ($env:NUI_ENV_FILE) {
+        $ef = $env:NUI_ENV_FILE
+        $out = @()
+        $done = $false
+        if (Test-Path -LiteralPath $ef -PathType Leaf) {
+            foreach ($l in @(Get-Content -LiteralPath $ef -ErrorAction SilentlyContinue)) {
+                if ($l -like "`$env:THEME_ENV_FILE = *") { $out += "`$env:THEME_ENV_FILE = '$envFile'"; $done = $true }
+                else { $out += $l }
+            }
+        }
+        if (-not $done) { $out += "`$env:THEME_ENV_FILE = '$envFile'" }
+        $dir = Split-Path -Parent $ef
+        if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+        [System.IO.File]::WriteAllText($ef, (($out -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
+    }
+    # apply-theme.ps1 persista ademas en el perfil PS y aplique todas las capas.
+    $script = Join-DotfilesPath -Base $env:REPO_DIR -Child 'scripts/apply-theme.ps1'
+    $code = Invoke-DotfilesNativeQuoted -Argv @((Get-DotfilesSelfPwsh), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script, '-RepoDir', $env:REPO_DIR, '-ThemeEnvFile', $envFile)
+    if ($code -ne 0) {
+        Write-UiWarn "apply-theme.ps1 termino con codigo $code"
+        exit $code
+    }
 }
 
 # --- 3. fuente -------------------------------------------------------------
@@ -708,24 +797,33 @@ $panel = Add-DotfilesPanelStep -Panel $panel -Title 'oh-my-posh' -Estimate 90 -B
     }
 
     # El prompt de Windows replica el tema de oh-my-bash (misma forma en las dos
-    # capas). config/theme/dracula.env elige el fichero con THEME_OMP_THEME.
+    # capas). config/theme/*.env elige el fichero con THEME_OMP_THEME.
     # Se fija en ~/.config/enviroment-dotfiles/themes: mismo arbol que todo lo
     # demas y sin depender de POSH_THEMES_PATH.
-    $ompName = if ($theme.THEME_OMP_THEME) { $theme.THEME_OMP_THEME } else { 'dracula' }
+    # Fallbacks sin hardcodear dracula: THEME_OMP_THEME -> el propio tema activo
+    # (el .env puede no traer THEME_OMP_THEME) -> dracula como ultimo recurso.
+    $ompCandidates = @()
+    if ($theme.THEME_OMP_THEME) { $ompCandidates += $theme.THEME_OMP_THEME }
+    if ($theme.THEME_NAME -and $ompCandidates -notcontains $theme.THEME_NAME) { $ompCandidates += $theme.THEME_NAME }
+    if ($ompCandidates -notcontains 'dracula') { $ompCandidates += 'dracula' }
+    $ompName = $ompCandidates[0]
     if ($ompName -notmatch '^[A-Za-z0-9._-]+$') {
-        Write-UiWarn "THEME_OMP_THEME invalido ('$ompName'); se usa dracula"
+        Write-UiWarn "THEME_OMP_THEME invalido ('$ompName')"
         $ompName = 'dracula'
     }
     $themeDir = Join-DotfilesPath -Base $paths.Project -Child 'themes/oh-my-posh'
     if (-not (Test-Path -LiteralPath $themeDir)) { New-Item -ItemType Directory -Force -Path $themeDir | Out-Null }
+    foreach ($c in $ompCandidates) {
+        if ($c -notmatch '^[A-Za-z0-9._-]+$') { continue }
+        $cand = Join-DotfilesPath -Base $paths.RepoDir -Child ("config/oh-my-posh/{0}.omp.json" -f $c)
+        if (Test-Path -LiteralPath $cand -PathType Leaf) {
+            if ($c -ne $ompName) { Write-UiWarn "tema de prompt '$ompName' no esta en el repo; se usa '$c'" }
+            $ompName = $c
+            break
+        }
+    }
     $omp = Join-Path $themeDir ("{0}.omp.json" -f $ompName)
     $localTheme = Join-DotfilesPath -Base $paths.RepoDir -Child ("config/oh-my-posh/{0}.omp.json" -f $ompName)
-    if (-not (Test-Path -LiteralPath $localTheme) -and $ompName -ne 'dracula') {
-        Write-UiWarn "tema de prompt '$ompName' no esta en el repo; se usa dracula"
-        $ompName = 'dracula'
-        $omp = Join-Path $themeDir 'dracula.omp.json'
-        $localTheme = Join-DotfilesPath -Base $paths.RepoDir -Child 'config/oh-my-posh/dracula.omp.json'
-    }
     # Se re-copia siempre desde el repo: es un asset gestionado y asi llegan las
     # correcciones del tema sin borrar nada a mano.
     if (Test-Path -LiteralPath $localTheme) {
@@ -763,16 +861,6 @@ $panel = Add-DotfilesPanelStep -Panel $panel -Title 'oh-my-posh' -Estimate 90 -B
         Write-UiWarn ("perfiles sin bloque de oh-my-posh: " + ($r.failed -join ', '))
     }
     "oh-my-posh listo (prompt $ompName)"
-}
-
-# --- 14. tema ---------------------------------------------------------------
-$panel = Add-DotfilesPanelStep -Panel $panel -Title 'Tema (Dracula)' -Estimate 20 -Body {
-    $script = Join-DotfilesPath -Base $env:REPO_DIR -Child 'scripts/apply-theme.ps1'
-    $code = Invoke-DotfilesNativeQuoted -Argv @((Get-DotfilesSelfPwsh), '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script)
-    if ($code -ne 0) {
-        Write-UiWarn "apply-theme.ps1 termino con codigo $code"
-        exit $code
-    }
 }
 
 # --- 15. herdr --------------------------------------------------------------

@@ -3,6 +3,7 @@
 # THEME_WSL_WORKDIR, THEME_WSL_DISTRO y THEME_WSL_HOME.
 
 [general]
+live_config_reload = true
 working_directory = '{{THEME_WSL_WORKDIR}}'
 
 [terminal.shell]

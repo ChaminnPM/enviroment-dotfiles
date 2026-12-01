@@ -10,8 +10,10 @@
 | BSD / otros Unix | No soportado | — |
 
 Los **datos** son comunes a las dos capas (`config/opencode/**`,
-`config/theme/dracula.env`, `config/ssh/known_hosts`, `config/alacritty/*` en
-Linux/WSL, `config/oh-my-posh/*` y `config/windows-terminal/*` en Windows); lo
+`config/theme/*.env` —el activo se elige en el paso `Tema` o con `set-theme`—,
+`config/ssh/known_hosts`, `config/alacritty/*` en
+Linux/WSL, `config/nvim/*` y `config/lazygit/*` (plantillas que aplican las dos
+capas), `config/oh-my-posh/*` y `config/windows-terminal/*` en Windows); lo
 que cambia es solo el runner. El contrato entre ambas esta en
 [`STEPS.md`](STEPS.md).
 
