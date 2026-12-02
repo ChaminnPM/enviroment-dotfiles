@@ -77,10 +77,18 @@ def project_dir() -> Path:
 
 
 def _script_root() -> Path | None:
-    """Directorio del checkout cuando install.py es un archivo (no stdin)."""
-    if "__file__" not in globals():
+    """Directorio del checkout cuando install.py es un archivo (no stdin).
+
+    Al leer de stdin, CPython define __file__ = "<stdin>", que en Windows es un
+    nombre de ruta invalido (WinError 123).
+    """
+    name = globals().get("__file__") or ""
+    if not name or name.startswith("<"):
         return None
-    return Path(__file__).resolve().parent
+    try:
+        return Path(name).resolve().parent
+    except OSError:
+        return None
 
 
 def _repo_slug(url: str) -> str:
