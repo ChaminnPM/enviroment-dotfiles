@@ -30,7 +30,7 @@ import (
 // ---------------------------------------------------------------- plan
 
 // planStep es una tarea del plan que ejecuta nui.
-// Los comandos pueden emitir directivas por stdout:
+// Los kinds pueden emitir directivas por stdout:
 //
 //	##progress 45      fija el porcentaje del paso
 //	##log texto        añade una línea limpia al panel
@@ -39,24 +39,45 @@ import (
 type planStep struct {
 	Title       string      `json:"title"`
 	Cmd         string      `json:"cmd"`
-	Argv        []string    `json:"argv,omitempty"` // forma preferida: argv literal
 	Optional    bool        `json:"optional"`
 	Interactive bool        `json:"interactive"`
 	Estimate    int         `json:"estimate"` // segundos estimados (progreso automático)
 	Inputs      []planInput `json:"inputs"`   // formulario dentro del panel
+
+	// Schema v2: cada paso declara kind + parámetros que nui ejecuta en Go.
+	Schema int    `json:"schema"`
+	Kind   string `json:"kind"`
+
+	// raw conserva el objeto JSON del paso para que cada kind decodifique
+	// sus propios parámetros (no hay una estructura plana compartida).
+	raw json.RawMessage
+}
+
+// UnmarshalJSON captura el JSON original del paso: los parámetros de cada
+// kind viven solo ahí, no en planStep.
+func (s *planStep) UnmarshalJSON(b []byte) error {
+	type alias planStep // sin el método: evita recursión infinita
+	var a alias
+	if err := json.Unmarshal(b, &a); err != nil {
+		return err
+	}
+	*s = planStep(a)
+	s.raw = append(json.RawMessage(nil), b...)
+	return nil
 }
 
 // planInput es un campo del formulario que el panel pide antes de ejecutar
 // el paso. Los valores se guardan en $NUI_STATE_DIR/result-<N>.env.
 type planInput struct {
-	Type    string           `json:"type"` // input | password | confirm | select | key
-	Name    string           `json:"name"`
-	Prompt  string           `json:"prompt"`
-	Default string           `json:"default"`
-	Options []string         `json:"options"`
-	Multi   bool             `json:"multi"`
-	Path    string           `json:"path,omitempty"`    // para type=key
-	ShowIf  []inputCondition `json:"show_if,omitempty"` // todas las condiciones deben cumplirse
+	Type        string           `json:"type"` // input | password | confirm | select | key
+	Name        string           `json:"name"`
+	Prompt      string           `json:"prompt"`
+	Default     string           `json:"default"`
+	Options     []string         `json:"options"`
+	OptionsFrom string           `json:"options_from,omitempty"`
+	Multi       bool             `json:"multi"`
+	Path        string           `json:"path,omitempty"`    // para type=key
+	ShowIf      []inputCondition `json:"show_if,omitempty"` // todas las condiciones deben cumplirse
 }
 
 // inputCondition controla la visibilidad de un campo según el valor de otro
@@ -68,42 +89,10 @@ type inputCondition struct {
 }
 
 type plan struct {
-	Title string   `json:"title"`
-	Notes []string `json:"notes"`
-	// Shell decide como se ejecutan los pasos y en que formato se escriben los
-	// resultados de formulario: "bash" (default, Linux/WSL) o "pwsh" (Windows).
-	Shell string     `json:"shell,omitempty"`
-	Steps []planStep `json:"steps"`
-}
-
-// isPwshReport indica que el plan se ejecuta con PowerShell: los resultados de
-// formulario se escriben como $KEY = 'valor' en result-NN.ps1.
-func (p plan) isPwsh() bool {
-	return strings.EqualFold(p.Shell, "pwsh") || strings.EqualFold(p.Shell, "powershell")
-}
-
-// resultExt es la extension del archivo de resultados segun el interprete.
-func (p plan) resultExt() string {
-	if p.isPwsh() {
-		return "ps1"
-	}
-	return "env"
-}
-
-// stepCommand construye el proceso de un paso.
-//
-// Prioridad: argv literal (plan "argv"). Si no existe, se cae al string "cmd"
-// con el interprete del plan: `bash -c` o `pwsh -Command`. argv evita
-// cualquier reinterpretacion de rutas con espacios o caracteres raros, que en
-// Windows es la norma (C:\Users\John Doe\...).
-func stepCommand(ps planStep, shell string) *exec.Cmd {
-	if len(ps.Argv) > 0 {
-		return exec.Command(ps.Argv[0], ps.Argv[1:]...)
-	}
-	if strings.EqualFold(shell, "pwsh") || strings.EqualFold(shell, "powershell") {
-		return exec.Command(shell, "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps.Cmd)
-	}
-	return exec.Command("bash", "-c", ps.Cmd)
+	Title  string     `json:"title"`
+	Notes  []string   `json:"notes"`
+	Schema int        `json:"schema"` // versión del contrato: 2 (kind)
+	Steps  []planStep `json:"steps"`
 }
 
 func loadPlan(path string) (plan, error) {
@@ -123,22 +112,38 @@ func loadPlan(path string) (plan, error) {
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return plan{}, fmt.Errorf("plan inválido: %w", err)
 	}
+	if p.Schema != 0 && p.Schema != schemaNative {
+		return plan{}, fmt.Errorf("plan schema no soportado: %d (se requiere %d)", p.Schema, schemaNative)
+	}
+	for i := range p.Steps {
+		for j := range p.Steps[i].Inputs {
+			in := &p.Steps[i].Inputs[j]
+			if in.OptionsFrom == "" {
+				continue
+			}
+			if in.Type != "select" || len(in.Options) != 0 {
+				return plan{}, fmt.Errorf("paso %d: options_from solo se admite en select sin options estáticas", i+1)
+			}
+			optionsPath := os.ExpandEnv(in.OptionsFrom)
+			if !filepath.IsAbs(optionsPath) && path != "-" {
+				optionsPath = filepath.Join(filepath.Dir(path), optionsPath)
+			}
+			choices, err := readRepoChoices(optionsPath)
+			if err != nil {
+				return plan{}, fmt.Errorf("paso %d: opciones dinámicas: %w", i+1, err)
+			}
+			for _, choice := range choices {
+				in.Options = append(in.Options, choice.group+"/"+choice.name)
+			}
+		}
+	}
 	if len(p.Steps) == 0 {
 		return plan{}, errors.New("el plan no tiene pasos")
 	}
-	// El interprete del plan es unico: mezclar bash y pwsh en un mismo plan
-	// dejaria los resultados de formulario inlegibles para el paso.
-	switch strings.ToLower(strings.TrimSpace(p.Shell)) {
-	case "", "bash", "sh":
-		p.Shell = "bash"
-	case "pwsh", "powershell":
-		p.Shell = "pwsh"
-	default:
-		return plan{}, fmt.Errorf("shell no soportada en el plan: %s", p.Shell)
-	}
 	for i := range p.Steps {
-		if strings.TrimSpace(p.Steps[i].Cmd) == "" && len(p.Steps[i].Argv) == 0 {
-			return plan{}, fmt.Errorf("paso %d sin comando", i+1)
+		// Cada paso debe declarar un kind ejecutable de forma nativa.
+		if err := validateStep(p, i); err != nil {
+			return plan{}, err
 		}
 		if p.Steps[i].Title == "" {
 			p.Steps[i].Title = fmt.Sprintf("Paso %d", i+1)
@@ -292,15 +297,6 @@ type (
 	ctxDoneMsg   struct{}
 )
 
-// confirmRequest es una pregunta enviada por un paso en ejecucion mediante
-// "##confirm <id> <pregunta>". El panel la muestra y escribe la respuesta en
-// $NUI_STATE_DIR/confirm-<id>.env para que el paso pueda continuar.
-type confirmRequest struct {
-	id       string
-	question string
-	idx      int
-}
-
 // ---------------------------------------------------------------- runner
 
 // runner comparte el proceso hijo con el modelo para poder cancelarlo.
@@ -334,12 +330,18 @@ func (r *runner) kill() {
 	}
 }
 
-// runCmd arranca c y lo mata (con escalada) si ctx se cancela.
+// runCmd arranca c (enlazandolo al Job Object de Windows) y lo mata (con
+// escalada) si ctx se cancela.
 func runCmd(ctx context.Context, c *exec.Cmd) error {
 	if err := c.Start(); err != nil {
 		return err
 	}
 	attachProc(c)
+	return waitCancel(ctx, c)
+}
+
+// waitCancel espera a c y, si ctx se cancela mientras tanto, mata su grupo.
+func waitCancel(ctx context.Context, c *exec.Cmd) error {
 	done := make(chan struct{})
 	go func() {
 		select {
@@ -392,9 +394,6 @@ type stepsModel struct {
 	formSel    map[int]bool
 	input      textinput.Model
 	confirmYes bool
-
-	// confirmacion en vivo solicitada por un paso (##confirm)
-	pendingConfirm *confirmRequest
 
 	reportScroll int
 }
@@ -471,11 +470,6 @@ func (m stepsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case tea.KeyMsg:
-		// Una confirmacion en vivo tiene prioridad sobre el resto de teclas:
-		// el paso esta esperando la respuesta antes de continuar.
-		if m.pendingConfirm != nil && !m.formActive && !m.finished {
-			return m.handleConfirmKey(msg)
-		}
 		// ctrl+↑/↓ navega los pasos incluso desde el formulario.
 		if m.formActive {
 			switch msg.String() {
@@ -534,7 +528,6 @@ func (m stepsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *stepsModel) markCanceled() {
-	m.pendingConfirm = nil
 	if m.current >= 0 && m.current < len(m.steps) && m.steps[m.current].state == stRunning {
 		m.steps[m.current].state = stFailed
 		m.steps[m.current].note = "cancelado por el usuario"
@@ -609,61 +602,6 @@ func (m stepsModel) handleReportKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.reportScroll = 0
 	case "pgdown", "end":
 		m.reportScroll += 20
-	}
-	return m, nil
-}
-
-// ------------------------------------------------------------ confirmacion en vivo
-
-// safeConfirmID sanitiza el id para usarlo como nombre de archivo: solo se
-// permiten caracteres seguros, sin separadores de ruta.
-func safeConfirmID(id string) string {
-	var b strings.Builder
-	for _, r := range id {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-', r == '.':
-			b.WriteRune(r)
-		}
-	}
-	if b.Len() == 0 {
-		return "key"
-	}
-	return b.String()
-}
-
-// answerConfirm escribe la respuesta en el estado compartido y cierra la
-// pregunta. La escritura es pequena y ocurre en el event loop (como writeResults).
-func (m *stepsModel) answerConfirm(yes bool) {
-	req := m.pendingConfirm
-	if req == nil {
-		return
-	}
-	if m.stateDir != "" {
-		path := filepath.Join(m.stateDir, "confirm-"+safeConfirmID(req.id)+".env")
-		value := "false"
-		if yes {
-			value = "true"
-		}
-		_ = os.MkdirAll(m.stateDir, 0o700)
-		_ = os.WriteFile(path, []byte("NUI_CONFIRM_ANSWER="+value+"\n"), 0o600)
-	}
-	m.pendingConfirm = nil
-}
-
-func (m stepsModel) handleConfirmKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	// ctrl+c conserva su significado global: cancela toda la instalacion.
-	if msg.String() == "ctrl+c" {
-		return m.handleKey(msg)
-	}
-	switch msg.String() {
-	case "left", "right", "h", "l", "tab", "shift+tab":
-		m.confirmYes = !m.confirmYes
-	case "y", "Y", "s", "S":
-		m.answerConfirm(true)
-	case "n", "N", "esc":
-		m.answerConfirm(false)
-	case "enter":
-		m.answerConfirm(m.confirmYes)
 	}
 	return m, nil
 }
@@ -906,6 +844,18 @@ func (m stepsModel) handleFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			} else {
 				m.formSel = map[int]bool{m.formCursor: true}
 			}
+		case "a", "A":
+			// Seleccionar todos (o desmarcarlos si ya estan todos) solo
+			// aplica a multi-select; en single-select no hace nada.
+			if in.Multi {
+				all := len(m.formSel) == len(in.Options)
+				m.formSel = map[int]bool{}
+				if !all {
+					for i := range in.Options {
+						m.formSel[i] = true
+					}
+				}
+			}
 		case "enter":
 			m.storeField(in)
 			return m.advanceForm(idx)
@@ -934,14 +884,6 @@ func (m stepsModel) finishForm(idx int) (tea.Model, tea.Cmd) {
 	// La escritura del resultado es pequeña y debe existir antes de que el paso
 	// arranque; se hace aquí (no en View ni en el bucle de ejecución).
 	m.writeResults(idx, m.resultsContent(idx))
-	ps := m.plan.Steps[idx]
-	if ps.Interactive {
-		c := stepCommand(ps, m.plan.Shell)
-		c.Env = m.stepEnv(idx, "TERM=xterm-256color")
-		return m, tea.ExecProcess(c, func(err error) tea.Msg {
-			return stepDoneMsg{idx: idx, err: err}
-		})
-	}
 	return m, tea.Batch(
 		tea.ClearScreen,
 		m.execStep(idx),
@@ -982,7 +924,7 @@ func (m stepsModel) resultsContent(idx int) string {
 		if !shown[in.Name] {
 			val = "" // campo oculto: no debe heredar valores del entorno
 		}
-		b.WriteString(resultLine(in.Name, val, m.plan.resultExt()) + "\n")
+		b.WriteString(in.Name + "=" + shellQuote(val) + "\n")
 	}
 	return b.String()
 }
@@ -993,7 +935,7 @@ func (m stepsModel) writeResults(idx int, content string) {
 		return
 	}
 	_ = os.MkdirAll(m.stateDir, 0o700)
-	_ = os.WriteFile(resultPath(m.stateDir, idx+1, m.plan.resultExt()),
+	_ = os.WriteFile(filepath.Join(m.stateDir, fmt.Sprintf("result-%02d.env", idx+1)),
 		[]byte(content), 0o600)
 }
 
@@ -1001,33 +943,11 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// psQuote escapa un valor para un literal single-quoted de PowerShell
-// (duplicando comillas simples).
-func psQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
-
-// resultPath es la ruta del archivo de resultados del paso n.
-func resultPath(dir string, n int, ext string) string {
-	return filepath.Join(dir, fmt.Sprintf("result-%02d.%s", n, ext))
-}
-
-// resultLine serializa un campo del formulario para el interprete del plan:
-//
-//	bash -> KEY='valor'      (se sourcea con `. $NUI_STEP_RESULT`)
-//	pwsh -> $KEY = 'valor'   (se sourcea con `. $env:NUI_STEP_RESULT`)
-func resultLine(name, value, ext string) string {
-	if ext == "ps1" {
-		return "$" + name + " = " + psQuote(value)
-	}
-	return name + "=" + shellQuote(value)
-}
-
 func (m stepsModel) stepEnv(idx int, extra ...string) []string {
 	env := append(os.Environ(), "TERM=dumb", "NO_COLOR=1", "CLICOLOR=0")
 	if m.stateDir != "" {
 		env = append(env, "NUI_STATE_DIR="+m.stateDir,
-			"NUI_STEP_RESULT="+resultPath(m.stateDir, idx+1, m.plan.resultExt()))
+			fmt.Sprintf("NUI_STEP_RESULT=%s", filepath.Join(m.stateDir, fmt.Sprintf("result-%02d.env", idx+1))))
 	}
 	return append(env, extra...)
 }
@@ -1045,20 +965,11 @@ func (m stepsModel) begin(idx int) (tea.Model, tea.Cmd) {
 	st.started = time.Now()
 	m.current = idx
 	m.cursor = idx
-	m.pendingConfirm = nil
 
 	ps := m.plan.Steps[idx]
 	if len(ps.Inputs) > 0 {
 		return m.startForm(idx)
 	}
-	if ps.Interactive {
-		c := stepCommand(ps, m.plan.Shell)
-		c.Env = m.stepEnv(idx, "TERM=xterm-256color")
-		return m, tea.ExecProcess(c, func(err error) tea.Msg {
-			return stepDoneMsg{idx: idx, err: err}
-		})
-	}
-
 	return m, tea.Batch(
 		tea.ClearScreen,
 		m.execStep(idx),
@@ -1068,13 +979,15 @@ func (m stepsModel) begin(idx int) (tea.Model, tea.Cmd) {
 	)
 }
 
-// execStep es un tea.Cmd: arranca el comando, transmite su salida al panel
-// línea a línea y devuelve stepDoneMsg al terminar. No bloquea el event loop.
+// execStep es un tea.Cmd: arranca el kind nativo del schema 2, transmite
+// su salida al panel línea a línea y devuelve
+// stepDoneMsg al terminar. No bloquea el event loop.
 func (m stepsModel) execStep(idx int) tea.Cmd {
 	ps := m.plan.Steps[idx]
 	logPath := m.logPath(idx)
 	env := m.stepEnv(idx)
 	run := m.run
+	native := isNativeStep(m.plan, idx)
 
 	return func() tea.Msg {
 		logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
@@ -1087,44 +1000,26 @@ func (m stepsModel) execStep(idx int) tea.Cmd {
 			}
 		}()
 
-		c := stepCommand(ps, m.plan.Shell)
-		c.Env = env
-		setProcAttr(c)
-
-		pr, pw := io.Pipe()
-		c.Stdout = pw
-		c.Stderr = pw
-
-		readerDone := make(chan struct{})
-		go func() {
-			defer close(readerDone)
-			sc := bufio.NewScanner(pr)
-			sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-			for sc.Scan() {
-				line := sc.Text()
-				if logFile != nil {
-					fmt.Fprintln(logFile, line)
-				}
-				sendToProgram(lineMsg{idx: idx, line: line})
-			}
-		}()
-
-		if err := c.Start(); err != nil {
-			pw.Close()
-			<-readerDone
-			run.clear()
-			return stepDoneMsg{idx: idx, err: err}
+		if !native {
+			return stepDoneMsg{idx: idx, err: fmt.Errorf("schema de paso sin ejecución nativa")}
 		}
-		// El enlace al Job Object va antes de publicar el comando: si el panel
-		// ya estaba cancelado, setCmd mata un proceso que Windows ya controla.
-		attachProc(c)
-		run.setCmd(c)
-
-		err = c.Wait()
-		pw.Close() // el scanner termina y entrega lo pendiente
-		<-readerDone
-		run.clear()
-		return stepDoneMsg{idx: idx, err: err}
+		emit := func(line string) {
+			if logFile != nil {
+				fmt.Fprintln(logFile, line)
+			}
+			sendToProgram(lineMsg{idx: idx, line: line})
+		}
+		sio := &stepIO{
+			ctx:  m.ctx,
+			env:  env,
+			emit: emit,
+			// El panel registra cada subprocesso para matarlo con q/ctrl+c.
+			hook: func(c *exec.Cmd) func() {
+				run.setCmd(c)
+				return run.clear
+			},
+		}
+		return stepDoneMsg{idx: idx, err: runKind(ps, sio)}
 	}
 }
 
@@ -1156,21 +1051,6 @@ func (m stepsModel) applyLine(msg lineMsg) (tea.Model, tea.Cmd) {
 		st.note = strings.TrimSpace(rest)
 		st.logs = appendLog(st.logs, st.note)
 		return m, nil
-	case "confirm":
-		// Formato: "##confirm <id> <pregunta>". El id identifica el archivo
-		// de respuesta; la pregunta se muestra en el panel sin TUI anidado.
-		id, question := "key", strings.TrimSpace(rest)
-		if parts := strings.SplitN(question, " ", 2); len(parts) == 2 && strings.TrimSpace(parts[0]) != "" {
-			id = strings.TrimSpace(parts[0])
-			question = strings.TrimSpace(parts[1])
-		}
-		if question == "" {
-			question = "Continuar?"
-		}
-		m.pendingConfirm = &confirmRequest{id: id, question: question, idx: msg.idx}
-		m.confirmYes = true
-		st.logs = appendLog(st.logs, "❓ "+question)
-		return m, nil
 	}
 
 	clean := cleanLine(msg.line)
@@ -1187,7 +1067,6 @@ func (m stepsModel) finishStep(msg stepDoneMsg) (tea.Model, tea.Cmd) {
 	}
 	st := &m.steps[msg.idx]
 	st.percent = 1
-	m.pendingConfirm = nil
 
 	switch {
 	case msg.err != nil:
@@ -1338,8 +1217,6 @@ func (m stepsModel) View() string {
 	switch {
 	case m.formActive && !m.focusSteps:
 		right = m.viewForm(rightW, bodyH)
-	case m.pendingConfirm != nil && !m.finished:
-		right = m.viewConfirm(rightW, bodyH)
 	case m.finished && !m.showSteps:
 		right = m.viewReport(rightW, bodyH)
 	default:
@@ -1520,33 +1397,6 @@ func (m stepsModel) viewPanel(w, h int) string {
 
 // ------------------------------------------------------------ formulario
 
-// viewConfirm muestra la pregunta que un paso en ejecucion hizo a traves de
-// "##confirm". Se dibuja dentro del panel: no se cede la terminal ni se lanza
-// un segundo programa bubbletea.
-func (m stepsModel) viewConfirm(w, h int) string {
-	req := m.pendingConfirm
-	if req == nil {
-		return ""
-	}
-	innerW := maxInt(0, w-4)
-	yes, no := stPendMark.Render("[ ] sí"), stPendMark.Render("[ ] no")
-	if m.confirmYes {
-		yes = stDoneMark.Render("[x] sí")
-	} else {
-		no = stDoneMark.Render("[x] no")
-	}
-	lines := []string{
-		stHeader.Render(truncate("Confirmación", innerW)),
-		"",
-		stTitleRun.Render(truncate(req.question, innerW)),
-		"",
-		"  " + yes + "   " + no,
-		"",
-		stFaint.Render(truncate("←/→ elegir · enter confirmar · esc = no", innerW)),
-	}
-	return m.rightPanelBox().Width(w - 2).Height(h - 2).Render(strings.Join(lines, "\n"))
-}
-
 func (m stepsModel) viewForm(w, h int) string {
 	innerW := maxInt(0, w-4)
 	innerH := maxInt(0, h-2)
@@ -1640,6 +1490,10 @@ func (m stepsModel) viewForm(w, h int) string {
 				}
 			}
 			maxOpts := innerH - 10
+			if active && in.Multi {
+				// Reserva la linea de la pista [a] Seleccionar todos.
+				maxOpts--
+			}
 			if maxOpts < 5 {
 				maxOpts = 5
 			}
@@ -1666,6 +1520,10 @@ func (m stepsModel) viewForm(w, h int) string {
 				}
 				lines = append(lines, prefix+"  "+cur+mark+" "+
 					stLogLine.Render(truncate(in.Options[oi], maxInt(0, innerW-8))))
+			}
+			if active && in.Multi {
+				lines = append(lines, stFaint.Render(truncate(
+					"  [a] Seleccionar todos / desmarcar todos", innerW)))
 			}
 			if len(in.Options) > maxOpts {
 				lines = append(lines, stFaint.Render(truncate(
@@ -1830,11 +1688,6 @@ func (m stepsModel) viewFooter(w int) string {
 		return lipgloss.NewStyle().MaxWidth(w).Render(
 			" " + stFootTxt.Render(truncate(hint, w-1)))
 	}
-	if m.pendingConfirm != nil && !m.finished {
-		hint := "[←/→] elegir · [enter] confirmar · [esc] no · [ctrl+c] cancelar"
-		return lipgloss.NewStyle().MaxWidth(w).Render(
-			" " + stFootTxt.Render(truncate(hint, w-1)))
-	}
 
 	title := m.plan.Title
 	var keys [][2]string
@@ -1863,6 +1716,7 @@ func (m stepsModel) viewHelp() string {
 		{"shift+tab", "campo anterior en el formulario (↑, ← en select)"},
 		{"tab", "pasos desde el formulario / alternar reporte al terminar"},
 		{"ctrl+↑/↓", "navegar pasos directamente desde el formulario"},
+		{"a", "seleccionar / desmarcar todos (multi-select)"},
 		{"q esc", "cancelar la ejecución y salir"},
 		{"?", "cerrar esta ayuda"},
 	}
@@ -1989,20 +1843,40 @@ func cmdSteps(args []string) int {
 			return 2
 		}
 	}
-	if logDir == "" {
-		logDir = defaultLogDir()
-	}
-	_ = os.MkdirAll(logDir, 0o700)
-	_ = os.Chmod(logDir, 0o700)
 
 	p, err := loadPlan(planPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "nui steps:", err)
 		return 2
 	}
-	if title != "" {
-		p.Title = title
+	return runPlan(p, runOpts{
+		logDir:         logDir,
+		plain:          plain,
+		nonInteractive: nonInteractive,
+		title:          title,
+	})
+}
+
+// runOpts son las opciones comunes de `nui steps run` y `nui install`.
+type runOpts struct {
+	logDir         string
+	plain          bool
+	nonInteractive bool
+	title          string
+}
+
+// runPlan es el pipeline comun de los dos comandos: panel con TTY, texto
+// plano cuando no lo hay (o con --plain/--non-interactive) y el mismo
+// reporte final en ambos casos.
+func runPlan(p plan, o runOpts) int {
+	if o.title != "" {
+		p.Title = o.title
 	}
+	if o.logDir == "" {
+		o.logDir = defaultLogDir()
+	}
+	_ = os.MkdirAll(o.logDir, 0o700)
+	_ = os.Chmod(o.logDir, 0o700)
 
 	in, out, tty, closer := tuiIO()
 	defer closer()
@@ -2015,17 +1889,17 @@ func cmdSteps(args []string) int {
 	}
 	defer os.RemoveAll(stateDir)
 
-	if plain || nonInteractive || !tty || w < 64 || h < 14 {
-		return runPlanPlain(p, logDir, stateDir, nonInteractive)
+	if o.plain || o.nonInteractive || !tty || w < 64 || h < 14 {
+		return runPlanPlain(p, o.logDir, stateDir)
 	}
 
-	// Senales externas que cancelan los pasos hijos (POSIX; vacio en Windows).
+	// SIGTERM/SIGHUP (kill, cierre de terminal) cancelan los pasos hijos.
 	ctx, stop := signal.NotifyContext(context.Background(),
 		append([]os.Signal{os.Interrupt}, extraSignals...)...)
 	defer stop()
 
 	stepsProgram.Store(nil)
-	m := newStepsModel(p, logDir)
+	m := newStepsModel(p, o.logDir)
 	m.stateDir = stateDir
 	m.ctx = ctx
 	prog := tea.NewProgram(m,
@@ -2071,12 +1945,45 @@ func defaultLogDir() string {
 	return filepath.Join(home, platformLogSubdir())
 }
 
+// openStepLog crea el log del paso en modo plano (mismo patron de nombre
+// que el panel; si no se puede abrir devuelve nil y se sigue sin log).
+func openStepLog(logDir string, start time.Time, idx int, title string) *os.File {
+	f, _ := os.OpenFile(filepath.Join(logDir,
+		fmt.Sprintf("steps-%s-%d-%02d-%s.log", start.Format("20060102-150405.000000000"), os.Getpid(), idx+1, slugify(title))),
+		os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	return f
+}
+
+// plainEmit escribe la linea en el log del paso y la pinta en la consola,
+// interpretando las mismas directivas ##log/##warn que el panel. warned se
+// marca si el paso emite un aviso (lo lee el caller tras esperar al paso).
+func plainEmit(logFile *os.File, warned *bool) func(string) {
+	return func(line string) {
+		if logFile != nil {
+			fmt.Fprintln(logFile, line)
+		}
+		kind, rest := directive(line)
+		switch kind {
+		case "log":
+			fmt.Println(rest)
+		case "warn":
+			fmt.Println("[WARN] " + rest)
+			*warned = true
+		case "title", "progress":
+		default:
+			if l := cleanLine(line); l != "" {
+				fmt.Println(l)
+			}
+		}
+	}
+}
+
 // runPlanPlain ejecuta el plan sin TUI (verbose, CI o terminal pequeña).
-func runPlanPlain(p plan, logDir, stateDir string, nonInteractive bool) int {
+func runPlanPlain(p plan, logDir, stateDir string) int {
 	oks, warns, errs := []string{}, []string{}, []string{}
 	start := time.Now()
 
-	// Ctrl+C (y SIGTERM en POSIX) matan el grupo del paso actual.
+	// Ctrl+C / SIGTERM matan el grupo del paso actual (no deja apt/npm vivos).
 	ctx, stop := signal.NotifyContext(context.Background(),
 		append([]os.Signal{os.Interrupt}, extraSignals...)...)
 	defer stop()
@@ -2087,63 +1994,23 @@ func runPlanPlain(p plan, logDir, stateDir string, nonInteractive bool) int {
 	inputReader := bufio.NewReader(os.Stdin)
 	for i, ps := range p.Steps {
 		fmt.Printf("\n\033[1m== [%d/%d] %s ==\033[0m\n", i+1, len(p.Steps), ps.Title)
-		promptInputs(stateDir, i, ps.Inputs, inputReader, p.resultExt(), nonInteractive)
+		promptInputs(stateDir, i, ps.Inputs, inputReader)
 
-		c := stepCommand(ps, p.Shell)
-		env := append(os.Environ(), "TERM=dumb", "NUI_PLAIN=1")
+		env := append(os.Environ(), "TERM=dumb")
 		if stateDir != "" {
 			env = append(env, "NUI_STATE_DIR="+stateDir,
-				fmt.Sprintf("NUI_STEP_RESULT=%s", resultPath(stateDir, i+1, p.resultExt())))
+				fmt.Sprintf("NUI_STEP_RESULT=%s", filepath.Join(stateDir, fmt.Sprintf("result-%02d.env", i+1))))
 		}
-		c.Env = env
-		setProcAttr(c)
 
 		warned := false
 		var err error
-		if ps.Interactive {
-			c.Stdin = os.Stdin
-			c.Stdout, c.Stderr = os.Stdout, os.Stderr
-			err = runCmd(ctx, c)
+		if !isNativeStep(p, i) {
+			err = fmt.Errorf("schema de paso sin ejecución nativa")
 		} else {
-			pr, pw := io.Pipe()
-			c.Stdout, c.Stderr = pw, pw
-			logFile, _ := os.OpenFile(filepath.Join(logDir,
-				fmt.Sprintf("steps-%s-%d-%02d-%s.log", start.Format("20060102-150405.000000000"), os.Getpid(), i+1, slugify(ps.Title))),
-				os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				sc := bufio.NewScanner(pr)
-				sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-				for sc.Scan() {
-					line := sc.Text()
-					if logFile != nil {
-						fmt.Fprintln(logFile, line)
-					}
-					kind, rest := directive(line)
-					switch kind {
-					case "log":
-						fmt.Println(rest)
-					case "warn":
-						fmt.Println("[WARN] " + rest)
-						warned = true
-					case "title", "progress":
-					case "confirm":
-						// En modo texto ui_panel_confirm pregunta por /dev/tty;
-						// aqui solo mostramos la pregunta.
-						fmt.Println("[CONFIRMAR] " + rest)
-					default:
-						if l := cleanLine(line); l != "" {
-							fmt.Println(l)
-						}
-					}
-				}
-			}()
-			err = runCmd(ctx, c)
-			pw.Close()
-			<-done
+			logFile := openStepLog(logDir, start, i, ps.Title)
+			err = runKind(ps, &stepIO{ctx: ctx, env: env, emit: plainEmit(logFile, &warned)})
 			if logFile != nil {
-				logFile.Close()
+				_ = logFile.Close()
 			}
 		}
 
@@ -2178,16 +2045,11 @@ func runPlanPlain(p plan, logDir, stateDir string, nonInteractive bool) int {
 	return 0
 }
 
-// promptInputs pide los campos del paso por stdin y escribe el resultado.
-func promptInputs(stateDir string, idx int, inputs []planInput, rd *bufio.Reader, ext string, nonInteractive bool) {
+// promptInputs pide los campos del paso por stdin y escribe result-<N>.env.
+func promptInputs(stateDir string, idx int, inputs []planInput, rd *bufio.Reader) {
 	if len(inputs) == 0 || stateDir == "" {
 		return
 	}
-	// Silent = bandera --non-interactive de nui o NUI_NONINTERACTIVE=1 (lo
-	// exporta ui.sh y bootstrap.ps1): se quedan los defaults sin preguntar y
-	// sin leer stdin, que en `curl | bash` esta a EOF igualmente. Sin esto el
-	// modo texto imprime todos los prompts y cuelga esperando entrada.
-	silent := nonInteractive || os.Getenv("NUI_NONINTERACTIVE") == "1"
 	_ = os.MkdirAll(stateDir, 0o700)
 	vals := map[string]string{}
 	var b strings.Builder
@@ -2195,20 +2057,10 @@ func promptInputs(stateDir string, idx int, inputs []planInput, rd *bufio.Reader
 		if !inputVisible(in, vals) {
 			// Campo oculto: se guarda vacío para no heredar valores del entorno.
 			vals[in.Name] = ""
-			b.WriteString(resultLine(in.Name, "", ext) + "\n")
+			b.WriteString(in.Name + "=" + shellQuote("") + "\n")
 			continue
 		}
 		val := in.Default
-		if silent {
-			// Solo se normaliza el default de los selects (el resto de tipos ya
-			// trae su default en la forma correcta).
-			if in.Type == "select" {
-				val = strings.Join(strings.Fields(in.Default), "\n")
-			}
-			vals[in.Name] = val
-			b.WriteString(resultLine(in.Name, val, ext) + "\n")
-			continue
-		}
 		switch in.Type {
 		case "input", "password":
 			fmt.Printf("\n%s", in.Prompt)
@@ -2276,9 +2128,10 @@ func promptInputs(stateDir string, idx int, inputs []planInput, rd *bufio.Reader
 			val = strings.Join(picked, "\n")
 		}
 		vals[in.Name] = val
-		b.WriteString(resultLine(in.Name, val, ext) + "\n")
+		b.WriteString(in.Name + "=" + shellQuote(val) + "\n")
 	}
-	_ = os.WriteFile(resultPath(stateDir, idx+1, ext), []byte(b.String()), 0o600)
+	_ = os.WriteFile(filepath.Join(stateDir, fmt.Sprintf("result-%02d.env", idx+1)),
+		[]byte(b.String()), 0o600)
 }
 
 func defaultYesNo(v string) string {

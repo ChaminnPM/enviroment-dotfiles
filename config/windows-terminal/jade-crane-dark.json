@@ -1,7 +1,7 @@
 {
   "$comment": [
     "Esquema Jade Crane Dark para Windows Terminal.",
-    "Set-DotfilesWindowsTerminalTheme (scripts/lib/theme.psm1) lo inserta en",
+    "scripts/dotfiles_lib/theme.py lo inserta en",
     "settings.json cuando se puede analizar el JSONC; si no, aplica este",
     "fragmento manualmente en la seccion \"schemes\" y despues:",
     "  profiles.defaults.colorScheme = \"Jade Crane Dark\"",

@@ -1,4 +1,4 @@
-// Code generated from config/theme/dracula.env by scripts/gen-theme-go.sh. DO NOT EDIT.
+// Code generated from config/theme/dracula.env by scripts/build.py. DO NOT EDIT.
 
 package main
 

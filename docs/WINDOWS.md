@@ -1,8 +1,8 @@
 # Windows nativo
 
-Capa PowerShell del repo: `install.ps1` -> `bootstrap.ps1` -> 18 pasos. Sin WSL
-y sin Git Bash, con el mismo contrato que la capa bash
-([`STEPS.md`](STEPS.md)). La instalacion y los modificadores comunes estan en el
+Lanzador `install.py` -> `plan.json` (18 pasos). Sin WSL
+y sin Git Bash: el motor es Python y `nui` ejecuta los pasos. El contrato esta en
+[`STEPS.md`](STEPS.md). La instalacion y los modificadores comunes estan en el
 [`README`](../README.md); aqui solo lo especifico de Windows.
 
 ## Requisitos
@@ -10,7 +10,8 @@ y sin Git Bash, con el mismo contrato que la capa bash
 | Cosa | Minimo | Nota |
 |---|---|---|
 | SO | Windows 10 22H2 x64 | Windows 11 recomendado. ARM64 best-effort. |
-| PowerShell | 5.1 | Se instala 7.x; 5.1 solo tiene que poder arrancar el instalador. |
+| Python | 3.9 | `winget install --id Python.Python.3.13 --exact --scope user`; abre una terminal nueva después. |
+| PowerShell | 5.1 | Se instala 7.x; el perfil generado necesita poder ejecutarse. |
 | Terminal | Windows Terminal | Es el terminal objetivo; sustituye a Alacritty. |
 | Utilidades | `curl.exe`, `tar.exe`, `icacls.exe` | Vienen con Windows 10 1803+. |
 | OpenSSH Client | caracteristica del SO | `ssh`, `ssh-keygen`, `ssh-add`. |
@@ -19,39 +20,38 @@ y sin Git Bash, con el mismo contrato que la capa bash
 ## Instalacion
 
 ```powershell
-powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/ChaminnPM/enviroment-dotfiles/main/install.ps1 | iex"
+irm https://raw.githubusercontent.com/ChaminnPM/enviroment-dotfiles/main/install.py | python -
 ```
 
-Alternativas: `install.cmd` (misma descarga, para consolas sin
-`-ExecutionPolicy Bypass`) y `pwsh -File install.ps1 -Ref <rama|tag>`.
-Con `irm | iex` no se pasan banderas: fija antes `$env:THEME = 'osaka-jade'`
-(equivale a `-Theme osaka-jade`) y lo mismo para `NUI_ONLY`, `NUI_DRY_RUN`, etc.
-
-`install.ps1` baja el repo como ZIP a un temporal, hace `Unblock-File` sobre los
-scripts descargados y ejecuta `bootstrap.ps1`. No deja clon en disco.
+Sin Python no hay one-liner: instálalo primero con el comando de la tabla de
+requisitos, abre una terminal nueva y repite la línea. `install.py` clona el
+repo en `~/.config/enviroment-dotfiles/src` (o usa `--repo-dir <ruta>`),
+verifica `bin/SHA256SUMS`, extrae `nui.exe` y lanza el plan. Modificadores:
+`--dry-run`, `--only "Tema"`, `--plain`, `--non-interactive`, `--ref <rama|tag>`
+y `--repo-dir <ruta>`. Variables equivalentes: `THEME`, `NUI_ONLY`,
+`NUI_DRY_RUN`, `NUI_PLAIN`.
 
 ## Que instala
 
 | Paso | Que hace |
 |---|---|
-| `Requisitos del sistema` | Comprueba SO, arquitectura, PowerShell, winget y PATH. |
-| `Dependencias base` | git, python (con shim `python3`), OpenSSH y PowerShell 7. |
-| `Tema` | Select del tema activo (generado desde `config/theme/*.env`, con preview BG/FG). Fija `THEME_ENV_FILE` (env + registro User) y corre `apply-theme.ps1`: perfil, `theme.gitconfig`, lazygit (`%AppData%\lazygit\config.yml`, con migracion unica + backup de configs viejas sin header), herdr/nvim si existen, manifiesto (`layers`) y OpenCode `cli.json` + espejo `themes/*.json` (bg `transparent`: el TUI toma el fondo real de la terminal; el panel `/quota` lee el tema activo sin capa extra; `@arandevcode/opencode-quota-extended` —sidebar de tarjetas rezagadas— se quito de la config Windows, opcional por maquina, ver README). Las capas tmux/fastfetch/yazi/btop no existen en Windows nativo (sin configs alli). Se puede saltar con `-Theme <nombre>` o `$env:THEME`; default: tema activo, si no dracula. |
+| `Credenciales sudo` | Solo POSIX; en Windows registra que no aplica y continua. |
+| `Dependencias base` | git, python + shim `python3`, OpenSSH, PowerShell 7, node, opencode y oh-my-posh (`config/windows/packages.json`); herdr tiene su paso. |
+| `Tema` | Select del tema. Fija `THEME_ENV_FILE` (env + registro User) y aplica las capas desde Python: perfil de PowerShell (`Set-Theme` incluida), `theme.gitconfig`, lazygit (`%AppData%\lazygit\config.yml`, con migracion unica + backup), herdr/nvim si existen, manifiesto (`layers`), OpenCode `cli.json` + espejo `themes/*.json`, Windows Terminal (esquema, fuente Nerd y `useAcrylic`/`opacity` de `defaults`) y registro de fuentes. Las capas tmux/fastfetch/yazi/btop no existen en Windows nativo. Se puede fijar con `THEME=<nombre>`; default: tema activo, si no dracula. |
 | `Fuente (JetBrains Mono Nerd)` | ZIP v3.4.0 a `%LOCALAPPDATA%\Microsoft\Windows\Fonts` + registro HKCU. |
 | `Identidad Git (SSH)` | Claves ed25519, ACLs, perfiles por cuenta y manifiesto JSON. |
 | `Registrar y probar llaves SSH` | Portapapeles, navegador y `ssh -T` con host keys pinnadas. |
-| `Paquetes custom` | fzf, ripgrep, bat, eza, zoxide, fd, lazygit, Neovim y LazyVim. |
-| `Node + gestor de versiones` | fnm (`fnm install --lts`) o Node por winget. |
-| `Actualizar gestor de Node (opcional)` | Actualiza fnm. |
+| `Paquetes custom` | fzf, ripgrep, bat, eza, zoxide, fd, lazygit, Neovim y LazyVim (winget + ZIP de respaldo). |
+| `Node + nvm` | Node LTS (winget ya lo deja en `Dependencias base`; el paso comprueba y persiste el PATH). |
+| `Actualizar nvm (opcional)` | Solo si `~/.nvm` existe; en Windows normal no aplica. |
 | `OpenCode` | `npm install -g @opencode/cli` (sin ZIP: así `opencode update --method npm` funciona). |
 | `Restaurar configuracion` | Assets publicos a `~/.config/opencode` + `npm install`. |
-| `Windows Terminal (tema)` | Esquema del tema elegido (fragmentos `config/windows-terminal/*.json`), fuente Nerd y transparencia (`useAcrylic`/`opacity` de `defaults`) en `settings.json`. La transparencia se define por tema (`THEME_WT_ACRYLIC`/`THEME_WT_OPACITY` en el `.env`); para apagarla, `THEME_WT_ACRYLIC='false'` y `set-theme <tema>`. |
 | `graphify` | Copia la skill a `~/.config/opencode/skills`. |
-| `oh-my-posh` | Prompt con el `<THEME_OMP_THEME>.omp.json` del repo (`vscode`, `dracula`, `jade-crane-dark` u `osaka-jade`). |
-| `herdr` | Instalador oficial. |
-| `Wrappers` | `sync-dotfiles.ps1` y `sync-dotfiles.cmd`. |
+| `oh-my-bash` | En Windows no aplica (el prompt es oh-my-posh, ya instalado). |
+| `herdr` | Release oficial (`herdr.dev/latest.json` + SHA-256). |
+| `Wrappers` | En Windows no aplica: `Set-Theme` queda en el perfil y `nui` da `sync`. |
+| `Persistencia de entorno` | `env.ps1`, PATH de usuario (registro HKCU) y politica de ejecucion (`RemoteSigned` en `CurrentUser` si estaba en `Restricted`). |
 | `Verificacion final` | Binarios, versiones, bloques de perfil, PATH y doctor. |
-| `Persistencia de entorno` | `env.ps1`, PATH de usuario, `XDG_CONFIG_HOME` y politica de ejecucion (`RemoteSigned` en `CurrentUser` si estaba en `Restricted`). |
 
 ## Rutas
 
@@ -59,7 +59,7 @@ Todo lo gestionado vive en `~/.config/enviroment-dotfiles`:
 
 ```
 ~/.config/enviroment-dotfiles/
-├── bin/            nui.exe, sync-dotfiles.ps1/.cmd, python3.cmd
+├── bin/            nui.exe, herdr.exe, python3.cmd
 ├── env.ps1         PATH idempotente (lo carga $PROFILE)
 ├── theme/          copia de config/theme/*.env (la del tema elegido)
 ├── themes/oh-my-posh/<THEME_OMP_THEME>.omp.json
@@ -96,14 +96,14 @@ sola UAC) en lugar de instalar por usuario.
 
 ## Problemas tipicos
 
-**"No se puede ejecutar la politica de ejecucion".** Usa `install.cmd` o
-`powershell -ExecutionPolicy Bypass -File install.ps1`.
+**"No se puede ejecutar la politica de ejecucion".** El instalador no ejecuta
+scripts de PowerShell; solo escribe el perfil generado. Si aparece al abrir la
+terminal, ejecuta `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 **"No se puede cargar el archivo ...\profile.ps1 porque la ejecucion de scripts
-esta deshabilitada".** El paso `Persistencia de entorno` escribe el perfil, pero
-Windows trae la politica `Restricted` y el host rechaza el archivo: el prompt y el
-PATH de `env.ps1` no cargan. Relanza `-Only "Persistencia de entorno"` (deja
-`RemoteSigned` en `CurrentUser`, sin admin) o ejecuta a mano:
+esta deshabilitada".** El paso `Persistencia de entorno` escribe el perfil y
+deja `RemoteSigned` en `CurrentUser` (registro, sin admin) si estaba en
+`Restricted`; si una GPO lo impide, ejecuta a mano:
 
 ```powershell
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
@@ -132,8 +132,8 @@ Se elige con `THEME_OMP_THEME` en ese mismo archivo:
 | `jade-crane-dark` | powerline con la paleta Jade Crane Dark |
 | `osaka-jade` | powerline con la paleta Osaka Jade |
 
-Tras cambiarlo (o cambiar de tema con `-Theme`/`set-theme`), relanza
-`-Only "Tema"` —o `-Only "oh-my-posh"` solo para el prompt— (el fichero se copia a
+Tras cambiarlo (o cambiar de tema con `set-theme`), relanza
+`python install.py --only "Tema"` (el fichero se copia a
 `~/.config/enviroment-dotfiles/themes/oh-my-posh/<tema>.omp.json` y el bloque del
 perfil se reescribe solo). Desde una consola PowerShell ya abierta,
 `Set-Theme <tema>` (la funcion que el propio bloque del perfil define) aplica y
@@ -141,11 +141,11 @@ refresca `$env:THEME_*` en esa misma consola; sin la funcion todavia, ventana
 nueva.
 
 **El panel se ve como texto plano.** Consola legacy sin VT o terminal menor de
-64x14. Usa Windows Terminal o fuerza el modo texto con `-Plain`.
+64x14. Usa Windows Terminal o fuerza el modo texto con `--plain`.
 
 **El instalador termina sin mostrar el panel ni los pasos.** La TUI necesita una
 consola real; en consolas embebidas (por ejemplo el terminal de un IDE) puede
-arrancar sin ella. Relanza con `-Plain` (o `NUI_PLAIN=1`) para ver el runner de
+arrancar sin ella. Relanza con `--plain` (o `NUI_PLAIN=1`) para ver el runner de
 texto completo; si el panel falla, el instalador ya cae solo a texto.
 
 **Decenas de lineas de `icacls ... No se efectuo ninguna asignacion`.** Version
@@ -155,8 +155,8 @@ del equipo) y, si fallan, se avisa una sola vez.
 
 **Dice `winget: NO disponible` aunque `winget --version` funciona.** Version
 antigua del instalador: solo aceptaba versiones sin prefijo y las actuales
-imprimen `v1.29.x`. Actualiza el repo y relanza; `Requisitos del sistema` y
-`doctor` muestran ahora la version detectada (`winget: disponible (v1.29.380)`).
+imprimen `v1.29.x`. Actualiza el repo y relanza; `sync-dotfiles doctor` muestra
+la version detectada.
 
 **El paso `Restaurar configuracion` avisa `npm error ENOENT ... package.json`.** Version
 antigua: `npm install --prefix` sigue leyendo el `package.json` del directorio
@@ -178,19 +178,19 @@ PSReadLine. Actualiza el repo y relanza el paso del tema.
 **Windows Terminal avisa "Se encontraron errores al cargar la configuracion de
 usuario" y habla de un `colorScheme` no valido.** Version antigua del esquema
 Dracula: le faltaba el color ANSI `blue` y Windows Terminal invalida el esquema
-entero. Actualiza el repo y relanza `-Only "Tema"` (hace respaldo de
+entero. Actualiza el repo y relanza `--only "Tema"` (hace respaldo de
 `settings.json` antes de tocarlo).
 
 **`ssh -T git@github.com` dice "Host key verification failed".** Falta el
-`known_hosts` pinnado: relanza `bootstrap.ps1` o
-`scripts/setup-git-identity.ps1`. Nunca se usa `ssh-keyscan`.
+`known_hosts` pinnado: relanza el paso `Identidad Git (SSH)`. Nunca se usa
+`ssh-keyscan`.
 
 **OpenSSH rechaza la clave ("UNPROTECTED PRIVATE KEY FILE").** La ACL esta
 abierta; `doctor` lo detecta y relanzar el paso de identidad la corrige con
 `icacls`.
 
 **La fuente no aparece en Windows Terminal.** Las ventanas abiertas no
-reescanean fuentes: relanza `-Only "Fuente"` y abre una ventana nueva.
+reescanean fuentes: relanza `--only "Fuente"` y abre una ventana nueva.
 
 **El instalador se corto a mitad.** Relanzalo: los pasos son idempotentes y cada
 archivo tocado tiene respaldo en `backups/`.

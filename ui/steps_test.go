@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -95,7 +96,7 @@ func TestVisibleInputs(t *testing.T) {
 }
 
 func TestLoadPlanShowIf(t *testing.T) {
-	valid := `{"title":"T","steps":[{"title":"S","cmd":"true","inputs":[
+	valid := `{"title":"T","schema":2,"steps":[{"title":"S","kind":"mkdir","path":"/tmp/nui-test","inputs":[
 		{"type":"input","name":"count","prompt":"C","default":"0"},
 		{"type":"input","name":"name","prompt":"N","show_if":[{"field":"count","op":"gte","value":"1"}]}
 	]}]}`
@@ -123,9 +124,9 @@ func TestLoadPlanShowIf(t *testing.T) {
 		name string
 		json string
 	}{
-		{"op desconocida", `{"steps":[{"cmd":"true","inputs":[{"type":"input","name":"a"},{"type":"input","name":"b","show_if":[{"field":"a","op":"xxx"}]}]}]}`},
-		{"campo no previo", `{"steps":[{"cmd":"true","inputs":[{"type":"input","name":"a","show_if":[{"field":"b","op":"eq","value":"1"}]},{"type":"input","name":"b"}]}]}`},
-		{"campo vacio", `{"steps":[{"cmd":"true","inputs":[{"type":"input","name":"a","show_if":[{"op":"eq","value":"1"}]}]}]}`},
+		{"op desconocida", `{"schema":2,"steps":[{"kind":"mkdir","path":"/tmp/nui-test","inputs":[{"type":"input","name":"a"},{"type":"input","name":"b","show_if":[{"field":"a","op":"xxx"}]}]}]}`},
+		{"campo no previo", `{"schema":2,"steps":[{"kind":"mkdir","path":"/tmp/nui-test","inputs":[{"type":"input","name":"a","show_if":[{"field":"b","op":"eq","value":"1"}]},{"type":"input","name":"b"}]}]}`},
+		{"campo vacio", `{"schema":2,"steps":[{"kind":"mkdir","path":"/tmp/nui-test","inputs":[{"type":"input","name":"a","show_if":[{"op":"eq","value":"1"}]}]}]}`},
 	}
 	for _, tc := range invalid {
 		t.Run(tc.name, func(t *testing.T) {
@@ -139,10 +140,13 @@ func TestLoadPlanShowIf(t *testing.T) {
 // formPlan devuelve un plan con un formulario condicional de 4 campos.
 func formPlan() plan {
 	return plan{
-		Title: "PRUEBA",
+		Title:  "PRUEBA",
+		Schema: 2,
 		Steps: []planStep{{
-			Title: "Formulario",
-			Cmd:   "true",
+			Title:  "Formulario",
+			Schema: 2,
+			Kind:   "mkdir",
+			raw:    json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`),
 			Inputs: []planInput{
 				{Type: "input", Name: "count", Prompt: "Cuentas", Default: "0"},
 				{Type: "input", Name: "acc1_espacio", Prompt: "Espacio 1", ShowIf: []inputCondition{
@@ -321,8 +325,8 @@ func TestFormBackKeepsValues(t *testing.T) {
 func multiFormPlan() plan {
 	p := formPlan()
 	p.Steps = append(p.Steps,
-		planStep{Title: "Paso 2", Cmd: "true"},
-		planStep{Title: "Paso 3", Cmd: "true"},
+		planStep{Title: "Paso 2", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`)},
+		planStep{Title: "Paso 3", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`)},
 	)
 	return p
 }
@@ -387,7 +391,7 @@ func viewTestModel(t *testing.T, p plan, h int) stepsModel {
 }
 
 func TestViewFormInactiveSelect(t *testing.T) {
-	p := plan{Title: "T", Steps: []planStep{{Title: "S", Cmd: "true", Inputs: []planInput{
+	p := plan{Title: "T", Schema: 2, Steps: []planStep{{Title: "S", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`), Inputs: []planInput{
 		{Type: "input", Name: "name", Prompt: "Nombre"},
 		{Type: "select", Name: "acc_count", Prompt: "Cuentas", Default: "0", Options: []string{"0", "1", "2", "3"}},
 	}}}}
@@ -400,12 +404,108 @@ func TestViewFormInactiveSelect(t *testing.T) {
 	}
 }
 
+func TestFormSelectAll(t *testing.T) {
+	opts := []string{"Common/a", "Common/b", "Common/c"}
+	p := plan{Title: "T", Schema: 2, Steps: []planStep{{Title: "S", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`), Inputs: []planInput{
+		{Type: "select", Name: "repos", Prompt: "Repos", Multi: true, Options: opts},
+		{Type: "input", Name: "next", Prompt: "Siguiente"},
+	}}}}
+	dir := t.TempDir()
+	m := startFormModel(t, p, dir)
+	if activeField(m) != "repos" {
+		t.Fatalf("campo inicial = %q", activeField(m))
+	}
+
+	keyA := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}}
+	keyUpper := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}}
+	keySpace := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{' '}}
+	allSelected := func() bool {
+		if len(m.formSel) != len(opts) {
+			return false
+		}
+		for i := range opts {
+			if !m.formSel[i] {
+				return false
+			}
+		}
+		return true
+	}
+
+	// 'a' marca todas las opciones sin avanzar de campo.
+	m = pressForm(t, m, keyA)
+	if !allSelected() || m.formIdx != 0 || !m.formActive {
+		t.Fatalf("a debe marcar las 3 opciones y quedarse en el campo: sel=%v idx=%d", m.formSel, m.formIdx)
+	}
+
+	// Volver a pulsar (también 'A') desmarca todas.
+	m = pressForm(t, m, keyUpper)
+	if len(m.formSel) != 0 {
+		t.Fatalf("el segundo atajo debe desmarcar todo: %v", m.formSel)
+	}
+
+	// Una marcada con espacio + 'a' => todas; y el toggle inverso.
+	m = pressForm(t, m, keySpace)
+	if len(m.formSel) != 1 || !m.formSel[0] {
+		t.Fatalf("espacio debe marcar solo la primera: %v", m.formSel)
+	}
+	m = pressForm(t, m, keyA)
+	if !allSelected() {
+		t.Fatalf("a debe completar la seleccion: %v", m.formSel)
+	}
+	m = pressForm(t, m, keyA)
+	if len(m.formSel) != 0 {
+		t.Fatalf("a debe desmarcar todo: %v", m.formSel)
+	}
+
+	// Con todo marcado, enter guarda las 3 opciones en el resultado.
+	m = pressForm(t, m, keyA)
+	m = pressForm(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if activeField(m) != "next" {
+		t.Fatalf("tras enter, campo = %q", activeField(m))
+	}
+	m = typeValue(t, m, "ok")
+	// Los selects multi se serializan con saltos de linea, así que readResult
+	// (que parte por lineas) no sirve aquí: se lee el archivo tal cual.
+	raw, err := os.ReadFile(filepath.Join(dir, "result-01.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "repos='" + strings.Join(opts, "\n") + "'"
+	if !strings.Contains(string(raw), want) {
+		t.Fatalf("resultado sin las 3 opciones:\n%s", raw)
+	}
+}
+
+func TestSelectAllIgnoredInSingleSelect(t *testing.T) {
+	p := plan{Title: "T", Schema: 2, Steps: []planStep{{Title: "S", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`), Inputs: []planInput{
+		{Type: "select", Name: "one", Prompt: "Uno", Options: []string{"a", "b"}},
+	}}}}
+	m := startFormModel(t, p, t.TempDir())
+	m.formCursor = 1
+	m = pressForm(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+	if len(m.formSel) != 0 || m.formCursor != 1 {
+		t.Fatalf("a en single-select no debe cambiar nada: sel=%v cursor=%d", m.formSel, m.formCursor)
+	}
+}
+
+func TestViewFormSelectAllHint(t *testing.T) {
+	p := plan{Title: "T", Schema: 2, Steps: []planStep{{Title: "S", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`), Inputs: []planInput{
+		{Type: "select", Name: "repos", Prompt: "Repos", Multi: true,
+			Options: []string{"Common/a", "Common/b", "Common/c"}},
+	}}}}
+	m := viewTestModel(t, p, 24)
+	plain := ansiRe.ReplaceAllString(m.View(), "")
+	if !strings.Contains(plain, "[a] Seleccionar todos") {
+		t.Fatalf("falta la pista de seleccionar todos:\n%s", plain)
+	}
+}
+
 func TestViewFormScrollKeepsActiveField(t *testing.T) {
 	inputs := []planInput{{Type: "input", Name: "name", Prompt: "Campo 1"}}
 	for i := 2; i <= 14; i++ {
 		inputs = append(inputs, planInput{Type: "input", Name: "f" + fmt.Sprint(i), Prompt: fmt.Sprintf("Campo %d", i)})
 	}
-	p := plan{Title: "T", Steps: []planStep{{Title: "S", Cmd: "true", Inputs: inputs}}}
+	p := plan{Title: "T", Schema: 2, Steps: []planStep{{Title: "S", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`), Inputs: inputs}}}
 	m := viewTestModel(t, p, 14)
 	m.formIdx = len(inputs) - 1
 	m.prepareField(inputs[m.formIdx])
@@ -447,10 +547,10 @@ func TestKeyDisplayRedactsPrivateKeys(t *testing.T) {
 }
 
 func TestStepNavigationAfterFinish(t *testing.T) {
-	p := plan{Title: "T", Steps: []planStep{
-		{Title: "A", Cmd: "true"},
-		{Title: "B", Cmd: "true"},
-		{Title: "C", Cmd: "true"},
+	p := plan{Title: "T", Schema: 2, Steps: []planStep{
+		{Title: "A", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`)},
+		{Title: "B", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`)},
+		{Title: "C", Schema: 2, Kind: "mkdir", raw: json.RawMessage(`{"kind":"mkdir","path":"/tmp/nui-test"}`)},
 	}}
 	m := newStepsModel(p, t.TempDir())
 	m.finished = true
@@ -473,60 +573,5 @@ func TestStepNavigationAfterFinish(t *testing.T) {
 	m = pressModel(t, m, tea.KeyMsg{Type: tea.KeyTab})
 	if m.showSteps {
 		t.Fatal("tab debe volver al reporte")
-	}
-}
-
-func TestConfirmDirectiveWritesAnswer(t *testing.T) {
-	p := plan{Title: "T", Steps: []planStep{{Title: "A", Cmd: "true"}}}
-	dir := t.TempDir()
-	m := newStepsModel(p, dir)
-	m.stateDir = dir
-	m.current = 0
-
-	line := "##confirm key-1 Llave 1/2 registrada. Comprobar ahora?"
-	kind, rest := directive(line)
-	if kind != "confirm" || !strings.HasPrefix(rest, "key-1 ") {
-		t.Fatalf("directive = %q, %q", kind, rest)
-	}
-	out, _ := m.applyLine(lineMsg{idx: 0, line: line})
-	m = out.(stepsModel)
-	if m.pendingConfirm == nil || m.pendingConfirm.id != "key-1" {
-		t.Fatalf("pendingConfirm no registrado: %+v", m.pendingConfirm)
-	}
-	if !strings.Contains(m.pendingConfirm.question, "Comprobar ahora") {
-		t.Fatalf("pregunta = %q", m.pendingConfirm.question)
-	}
-
-	m = pressModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	if m.pendingConfirm != nil {
-		t.Fatal("la confirmacion debe cerrarse al responder")
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, "confirm-key-1.env"))
-	if err != nil {
-		t.Fatalf("no se escribio la respuesta: %v", err)
-	}
-	if strings.TrimSpace(string(raw)) != "NUI_CONFIRM_ANSWER=true" {
-		t.Fatalf("respuesta = %q", raw)
-	}
-
-	// Segunda pregunta: responder "n" debe escribir false.
-	out, _ = m.applyLine(lineMsg{idx: 0, line: "##confirm key-2 Llave 2/2 registrada. Comprobar ahora?"})
-	m = out.(stepsModel)
-	m = pressModel(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'n'}})
-	raw, err = os.ReadFile(filepath.Join(dir, "confirm-key-2.env"))
-	if err != nil {
-		t.Fatalf("no se escribio la segunda respuesta: %v", err)
-	}
-	if strings.TrimSpace(string(raw)) != "NUI_CONFIRM_ANSWER=false" {
-		t.Fatalf("respuesta = %q", raw)
-	}
-}
-
-func TestSafeConfirmID(t *testing.T) {
-	if got := safeConfirmID("../etc/passwd"); strings.Contains(got, "/") || got == "" {
-		t.Fatalf("safeConfirmID no sanitizo: %q", got)
-	}
-	if got := safeConfirmID(""); got != "key" {
-		t.Fatalf("id vacio = %q, quiere key", got)
 	}
 }

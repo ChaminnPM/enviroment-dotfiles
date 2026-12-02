@@ -153,19 +153,7 @@
       "method": "winget",
       "id": "OpenJS.NodeJS.LTS",
       "scope": "user",
-      "note": "Se prefiere fnm (version por proyecto) cuando se usa -NodeManager fnm."
-    },
-    {
-      "key": "fnm",
-      "command": "fnm",
-      "method": "winget",
-      "id": "Schniz.fnm",
-      "scope": "user",
-      "fallback": {
-        "name": "fnm",
-        "url": "https://github.com/Schniz/fnm/releases/download/v1.38.1/fnm-windows.zip",
-        "env": "FNM_FALLBACK_URL"
-      }
+      "note": "Node LTS oficial; nvm solo se gestiona en Linux/WSL."
     },
     {
       "key": "opencode",
@@ -173,13 +161,6 @@
       "method": "npm",
       "package": "@opencode/cli",
       "note": "Solo npm: el ZIP suelto no lo detecta 'opencode update' y obliga a pasarle --method."
-    },
-    {
-      "key": "herdr",
-      "command": "herdr",
-      "method": "script",
-      "url": "https://herdr.dev/install.ps1",
-      "note": "Instalador oficial de herdr para Windows: baja el ZIP, verifica SHA-256 y ajusta el PATH de usuario."
     },
     {
       "key": "oh-my-posh",

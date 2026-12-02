@@ -28,13 +28,3 @@ func enableVirtualTerminal(f *os.File) {
 	// ENABLE_VIRTUAL_TERMINAL_PROCESSING
 	_ = windows.SetConsoleMode(h, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING)
 }
-
-// consoleAvailable indica si hay una consola real donde pedir datos.
-func consoleAvailable() bool {
-	f, err := openConsoleInput()
-	if err != nil {
-		return false
-	}
-	_ = f.Close()
-	return true
-}

@@ -14,3 +14,7 @@ node_modules/
 # Build local de la TUI
 ui/nui
 ui/dist/
+
+# Python
+__pycache__/
+*.pyc

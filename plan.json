@@ -1,0 +1,312 @@
+{
+  "title": "AGENTS ENVIRONMENT",
+  "schema": 2,
+  "notes": [
+    "Los pasos ejecutan scripts/dotfiles.py con el Python que exporta el launcher (DOTFILES_PY).",
+    "No hay Bash ni PowerShell en la ruta de ejecucion: las capas de shell son datos generados.",
+    "Comandos: sync-dotfiles pull/push; set-theme <nombre> (set-theme --list).",
+    "Abre una terminal nueva al terminar para cargar el PATH persistido."
+  ],
+  "steps": [
+    {
+      "title": "Credenciales sudo",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "sudo"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 120,
+      "optional": true,
+      "estimate": 15,
+      "inputs": [
+        {
+          "type": "password",
+          "name": "sudo_password",
+          "prompt": "Contrasena de sudo (solo para el gestor de paquetes)"
+        }
+      ]
+    },
+    {
+      "title": "Dependencias base",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "deps"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 1800,
+      "estimate": 45
+    },
+    {
+      "title": "Tema",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "theme"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 300,
+      "estimate": 15,
+      "inputs": [
+        {
+          "type": "select",
+          "name": "tema",
+          "prompt": "Elige el tema del entorno",
+          "options": ["dracula", "jade-crane-dark", "osaka-jade"],
+          "default": "dracula"
+        }
+      ]
+    },
+    {
+      "title": "Fuente (JetBrains Mono Nerd)",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "theme-font"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 600,
+      "optional": true,
+      "estimate": 60
+    },
+    {
+      "title": "Identidad Git (SSH)",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "identity"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 600,
+      "optional": true,
+      "estimate": 45,
+      "inputs": [
+        {
+          "type": "select",
+          "name": "p_platform",
+          "prompt": "Plataforma personal (github|bitbucket)",
+          "options": ["github", "bitbucket"],
+          "default": "github"
+        },
+        {"type": "input", "name": "p_name", "prompt": "Nombre personal"},
+        {"type": "input", "name": "p_email", "prompt": "Email personal"},
+        {
+          "type": "select",
+          "name": "acc_count",
+          "prompt": "Cuentas adicionales (0-3)",
+          "options": ["0", "1", "2", "3"],
+          "default": "0"
+        },
+        {
+          "type": "input",
+          "name": "acc1_espacio",
+          "prompt": "Espacio cuenta 1 (carpeta en tu home, ej. Nuxiba; vacio ignora)",
+          "show_if": [{"field": "acc_count", "op": "gte", "value": "1"}]
+        },
+        {
+          "type": "select",
+          "name": "acc1_platform",
+          "prompt": "Plataforma cuenta 1 (github|bitbucket)",
+          "options": ["github", "bitbucket"],
+          "default": "github",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "1"},
+            {"field": "acc1_espacio", "op": "nonempty"}
+          ]
+        },
+        {
+          "type": "input",
+          "name": "acc1_name",
+          "prompt": "Nombre cuenta 1",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "1"},
+            {"field": "acc1_espacio", "op": "nonempty"}
+          ]
+        },
+        {
+          "type": "input",
+          "name": "acc1_email",
+          "prompt": "Email cuenta 1",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "1"},
+            {"field": "acc1_espacio", "op": "nonempty"}
+          ]
+        },
+        {
+          "type": "input",
+          "name": "acc2_espacio",
+          "prompt": "Espacio cuenta 2 (vacio ignora)",
+          "show_if": [{"field": "acc_count", "op": "gte", "value": "2"}]
+        },
+        {
+          "type": "select",
+          "name": "acc2_platform",
+          "prompt": "Plataforma cuenta 2 (github|bitbucket)",
+          "options": ["github", "bitbucket"],
+          "default": "github",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "2"},
+            {"field": "acc2_espacio", "op": "nonempty"}
+          ]
+        },
+        {
+          "type": "input",
+          "name": "acc2_name",
+          "prompt": "Nombre cuenta 2",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "2"},
+            {"field": "acc2_espacio", "op": "nonempty"}
+          ]
+        },
+        {
+          "type": "input",
+          "name": "acc2_email",
+          "prompt": "Email cuenta 2",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "2"},
+            {"field": "acc2_espacio", "op": "nonempty"}
+          ]
+        },
+        {
+          "type": "input",
+          "name": "acc3_espacio",
+          "prompt": "Espacio cuenta 3 (vacio ignora)",
+          "show_if": [{"field": "acc_count", "op": "gte", "value": "3"}]
+        },
+        {
+          "type": "select",
+          "name": "acc3_platform",
+          "prompt": "Plataforma cuenta 3 (github|bitbucket)",
+          "options": ["github", "bitbucket"],
+          "default": "github",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "3"},
+            {"field": "acc3_espacio", "op": "nonempty"}
+          ]
+        },
+        {
+          "type": "input",
+          "name": "acc3_name",
+          "prompt": "Nombre cuenta 3",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "3"},
+            {"field": "acc3_espacio", "op": "nonempty"}
+          ]
+        },
+        {
+          "type": "input",
+          "name": "acc3_email",
+          "prompt": "Email cuenta 3",
+          "show_if": [
+            {"field": "acc_count", "op": "gte", "value": "3"},
+            {"field": "acc3_espacio", "op": "nonempty"}
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Registrar y probar llaves SSH",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "ssh-register"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 900,
+      "optional": true,
+      "estimate": 40
+    },
+    {
+      "title": "Paquetes custom",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "custom"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 1800,
+      "estimate": 90,
+      "inputs": [
+        {
+          "type": "select",
+          "name": "extras",
+          "prompt": "Paquetes custom (espacio para marcar, enter confirma)",
+          "options": ["lazyvim", "fzf", "ripgrep", "bat", "eza", "zoxide", "fd-find", "lazygit", "neovim"],
+          "default": "neovim",
+          "multi": true
+        }
+      ]
+    },
+    {
+      "title": "Node + nvm",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "node"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 900,
+      "estimate": 120
+    },
+    {
+      "title": "Actualizar nvm (opcional)",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "nvm-update"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 600,
+      "optional": true,
+      "estimate": 30
+    },
+    {
+      "title": "OpenCode",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "opencode"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 900,
+      "estimate": 90
+    },
+    {
+      "title": "Restaurar configuracion",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "restore"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 900,
+      "estimate": 60
+    },
+    {
+      "title": "Alacritty (opcional)",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "theme-alacritty"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 120,
+      "optional": true,
+      "estimate": 5
+    },
+    {
+      "title": "graphify",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "graphify"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 300,
+      "estimate": 15
+    },
+    {
+      "title": "oh-my-bash",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "omb"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 600,
+      "estimate": 45
+    },
+    {
+      "title": "herdr",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "herdr"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 600,
+      "estimate": 45
+    },
+    {
+      "title": "Wrappers",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "wrappers"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 120,
+      "estimate": 10
+    },
+    {
+      "title": "Persistencia de entorno",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "persist"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 120,
+      "estimate": 10
+    },
+    {
+      "title": "Verificacion final",
+      "kind": "run",
+      "argv": ["$DOTFILES_PY", "scripts/dotfiles.py", "verify"],
+      "cwd": "$REPO_DIR",
+      "timeoutSec": 300,
+      "optional": true,
+      "estimate": 20
+    }
+  ]
+}

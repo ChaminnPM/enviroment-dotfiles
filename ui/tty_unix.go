@@ -12,13 +12,3 @@ func openConsoleInput() (*os.File, error) {
 
 // enableVirtualTerminal no aplica fuera de Windows.
 func enableVirtualTerminal(f *os.File) {}
-
-// consoleAvailable indica si hay una terminal utilizable para interactuar.
-func consoleAvailable() bool {
-	f, err := openConsoleInput()
-	if err != nil {
-		return false
-	}
-	_ = f.Close()
-	return true
-}

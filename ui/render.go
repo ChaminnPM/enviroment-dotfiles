@@ -17,9 +17,6 @@ func disableColor() {
 }
 
 // Paleta Dracula: constantes generadas desde config/theme/dracula.env.
-// El panel nui NO sigue el selector de tema del instalador: su paleta queda
-// dracula estatica a proposito (no se mete un build de Go en el instalador).
-// Los assets de las herramientas si siguen el tema elegido (apply-theme.sh).
 var (
 	colAccent = lipgloss.Color(themePurple)
 	colWhite  = lipgloss.Color(themeFg)
