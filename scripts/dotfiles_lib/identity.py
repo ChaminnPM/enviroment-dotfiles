@@ -220,8 +220,14 @@ def _ssh_config_block(personal: tuple[str, str, str], accounts: list[Account]) -
     return "\n".join(lines)
 
 
+def _git_path(path: Path) -> str:
+    """Ruta apta para git config: la barra invertida es escape y rompe el archivo."""
+    # as_posix() solo cambia el separador de la plataforma; Windows siempre '/'.
+    return path.as_posix().replace("\\", "/")
+
+
 def _gitconfig_block(personal: tuple[str, str, str], accounts: list[Account], keep_legacy: bool) -> str:
-    home = PATHS.home
+    home = _git_path(PATHS.home)
     lines = [
         "[include]",
         f"    path = {home}/.config/git/theme.gitconfig",
@@ -235,7 +241,7 @@ def _gitconfig_block(personal: tuple[str, str, str], accounts: list[Account], ke
         ]
     for acc in accounts:
         lines += [
-            f'[includeIf "gitdir:{acc.folder}/"]',
+            f'[includeIf "gitdir:{_git_path(acc.folder)}/"]',
             f"    path = {home}/.gitconfig-{acc.slug}",
         ]
     return "\n".join(lines)
@@ -254,6 +260,7 @@ def _instead_block(slug: str, platform: str) -> str:
 
 def _write_profile(path: Path, name: str, email: str, slug: str = "", platform: str = "") -> None:
     existing = path.read_text(encoding="utf-8", errors="ignore") if path.is_file() else ""
+    text = existing or f"[user]\n    name = {name}\n    email = {email}\n"
     if common.have("git"):
         tmp = Path(str(path) + ".dotfiles.tmp")
         tmp.write_text(existing, encoding="utf-8")
@@ -261,14 +268,14 @@ def _write_profile(path: Path, name: str, email: str, slug: str = "", platform: 
             common.run(["git", "config", "--file", str(tmp), "user.name", name], timeout=30, check=True)
             common.run(["git", "config", "--file", str(tmp), "user.email", email], timeout=30, check=True)
             text = tmp.read_text(encoding="utf-8")
+        except (OSError, RuntimeError) as exc:
+            # Un ~/.gitconfig invalido rompe cualquier 'git config', incluso con
+            # --file; el perfil se escribe a mano para que el paso pueda repararlo.
+            warn(f"git config fallo ({exc}); se escribe el perfil directamente")
         finally:
             tmp.unlink(missing_ok=True)
-        if slug and f'git-{slug}:' not in text:
-            text = text.rstrip("\n") + "\n\n" + _instead_block(slug, platform)
-    else:
-        text = existing or f"[user]\n    name = {name}\n    email = {email}\n"
-        if slug and f'git-{slug}:' not in text:
-            text = text.rstrip("\n") + "\n\n" + _instead_block(slug, platform)
+    if slug and f"git-{slug}:" not in text:
+        text = text.rstrip("\n") + "\n\n" + _instead_block(slug, platform)
     common.backup(path)
     common.atomic_write(path, text, 0o600)
 

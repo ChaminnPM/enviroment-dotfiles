@@ -102,6 +102,12 @@ sola UAC) en lugar de instalar por usuario.
 scripts de PowerShell; solo escribe el perfil generado. Si aparece al abrir la
 terminal, ejecuta `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
+**`git` falla con `bad config line 3 in ~/.gitconfig`.** Version antigua del
+bloque gestionado: escribia rutas `C:\...` y git trata `\` como escape, asi que
+rompia todos los comandos de git. Borra el bloque `# >>> dotfiles-gitconfig`
+(o el archivo entero si solo contiene ese bloque), actualiza con el one-liner y
+relanza `--only "Identidad Git (SSH)"`; el bloque se regenera con `/`.
+
 **"No se puede cargar el archivo ...\profile.ps1 porque la ejecucion de scripts
 esta deshabilitada".** El paso `Persistencia de entorno` escribe el perfil y
 deja `RemoteSigned` en `CurrentUser` (registro, sin admin) si estaba en

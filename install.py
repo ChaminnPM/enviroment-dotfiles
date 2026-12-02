@@ -128,6 +128,13 @@ def prepare_repo(args: argparse.Namespace) -> Path:
         return local
     target = project_dir() / "src"
     if (target / "plan.json").is_file():
+        # Sin esto, una corrida posterior reutiliza codigo viejo del checkout.
+        if (target / ".git").is_dir() and shutil.which("git"):
+            subprocess.run(
+                ["git", "-C", str(target), "pull", "--ff-only", "--quiet"],
+                check=False,
+                capture_output=True,
+            )
         return target
     if not shutil.which("git"):
         print(f"git no disponible; se descarga {args.repo_url} ({args.ref}) como tarball")

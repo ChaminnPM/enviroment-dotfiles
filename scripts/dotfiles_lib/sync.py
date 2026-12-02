@@ -248,7 +248,7 @@ def doctor() -> int:
                 good(f"carpeta {account.get('folder')} presente")
             else:
                 bad(f"carpeta {account.get('folder')} no existe")
-            if f"gitdir:{account.get('folder')}/" in _block(
+            if f"gitdir:{Path(str(account.get('folder', ''))).as_posix()}/" in _block(
                 PATHS.gitconfig, "# >>> dotfiles-gitconfig (setup-git-identity) - no editar", "# <<< dotfiles-gitconfig"
             ):
                 good(f"includeIf de {account.get('espacio')} activo")
