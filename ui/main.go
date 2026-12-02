@@ -13,7 +13,7 @@ import (
 	"os"
 )
 
-var nuiVersion = "0.4.0"
+var nuiVersion = "0.4.1"
 
 func main() {
 	if os.Getenv("HOME") == "" {

@@ -155,16 +155,32 @@ def read_results() -> dict[str, str]:
     return values
 
 
-def confirm(question: str) -> bool:
-    """Pregunta por consola. El panel no tiene prompts en vivo: se asume "no"."""
-    if PANEL:
-        log(f"{question} (el panel no admite confirmaciones: no)")
+def confirm(ident: str, question: str, timeout: int = 600) -> bool:
+    """Pregunta al usuario: input en consola, ##confirm en el panel."""
+    if not PANEL:
+        try:
+            answer = input(f"{question} [s/N] ").strip().lower()
+        except EOFError:
+            return False
+        return answer in {"s", "si", "sí", "y", "yes"}
+    if not os.environ.get("NUI_PANEL"):
+        # Runner de texto o nui sin ##confirm: no hay quien responda.
+        log(f"{question} (sin panel interactivo: no)")
         return False
-    try:
-        answer = input(f"{question} [s/N] ").strip().lower()
-    except EOFError:
+    print(f"##confirm {ident} {question}", flush=True)
+    state = Path(os.environ.get("NUI_STATE_DIR", ""))
+    if not state.is_dir():
         return False
-    return answer in {"s", "si", "sí", "y", "yes"}
+    target = state / f"confirm-{ident}.env"
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if target.is_file():
+            text = target.read_text(encoding="utf-8", errors="ignore")
+            target.unlink(missing_ok=True)
+            return "=true" in text.lower()
+        time.sleep(0.2)
+    warn(f"Sin respuesta a '{question}'; el paso continua")
+    return False
 
 
 # ------------------------------------------------------------------- archivos

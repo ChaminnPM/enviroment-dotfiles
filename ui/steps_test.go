@@ -575,3 +575,56 @@ func TestStepNavigationAfterFinish(t *testing.T) {
 		t.Fatal("tab debe volver al reporte")
 	}
 }
+
+func newConfirmModel(t *testing.T, dir string) stepsModel {
+	t.Helper()
+	p := plan{Title: "prueba", Steps: []planStep{{Title: "SSH"}}}
+	m := newStepsModel(p, dir)
+	m.stateDir = dir
+	m.current = 0
+	m.steps[0].state = stRunning
+	return m
+}
+
+func TestConfirmPreguntaEnVivo(t *testing.T) {
+	dir := t.TempDir()
+	m := newConfirmModel(t, dir)
+
+	out, _ := m.applyLine(lineMsg{idx: 0, line: "##confirm k1 Llave 1/1 en Cuenta personal. Comprobar ahora"})
+	m = out.(stepsModel)
+	if m.ask == nil || m.ask.id != "k1" {
+		t.Fatalf("no se registro la pregunta: %+v", m.ask)
+	}
+	if !strings.Contains(m.viewFooter(120), "comprobar") {
+		t.Fatal("el footer no ofrece comprobar")
+	}
+
+	m = pressModel(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	if m.ask != nil {
+		t.Fatal("la pregunta no se cerro")
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "confirm-k1.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "confirm=true") {
+		t.Fatalf("respuesta inesperada: %q", raw)
+	}
+}
+
+func TestConfirmSeNiegaConN(t *testing.T) {
+	dir := t.TempDir()
+	m := newConfirmModel(t, dir)
+
+	out, _ := m.applyLine(lineMsg{idx: 0, line: "##confirm k2 Omitir?"})
+	m = out.(stepsModel)
+	m = pressModel(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("n")})
+
+	raw, err := os.ReadFile(filepath.Join(dir, "confirm-k2.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "confirm=false") {
+		t.Fatalf("respuesta inesperada: %q", raw)
+	}
+}

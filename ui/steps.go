@@ -395,7 +395,17 @@ type stepsModel struct {
 	input      textinput.Model
 	confirmYes bool
 
+	// ask es la pregunta en vivo de un paso (##confirm): se responde con
+	// enter/n y nui escribe confirm-<id>.env para el proceso hijo.
+	ask *askConfirm
+
 	reportScroll int
+}
+
+// askConfirm es una confirmacion pendiente emitida por un paso Python.
+type askConfirm struct {
+	id       string
+	question string
 }
 
 func newStepsModel(p plan, logDir string) stepsModel {
@@ -470,6 +480,9 @@ func (m stepsModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case tea.KeyMsg:
+		if m.ask != nil {
+			return m.answerConfirm(msg)
+		}
 		// ctrl+↑/↓ navega los pasos incluso desde el formulario.
 		if m.formActive {
 			switch msg.String() {
@@ -944,7 +957,7 @@ func shellQuote(s string) string {
 }
 
 func (m stepsModel) stepEnv(idx int, extra ...string) []string {
-	env := append(os.Environ(), "TERM=dumb", "NO_COLOR=1", "CLICOLOR=0")
+	env := append(os.Environ(), "TERM=dumb", "NO_COLOR=1", "CLICOLOR=0", "NUI_PANEL=1")
 	if m.stateDir != "" {
 		env = append(env, "NUI_STATE_DIR="+m.stateDir,
 			fmt.Sprintf("NUI_STEP_RESULT=%s", filepath.Join(m.stateDir, fmt.Sprintf("result-%02d.env", idx+1))))
@@ -1051,6 +1064,13 @@ func (m stepsModel) applyLine(msg lineMsg) (tea.Model, tea.Cmd) {
 		st.note = strings.TrimSpace(rest)
 		st.logs = appendLog(st.logs, st.note)
 		return m, nil
+	case "confirm":
+		fields := strings.SplitN(strings.TrimSpace(rest), " ", 2)
+		if len(fields) == 2 && m.stateDir != "" {
+			m.ask = &askConfirm{id: fields[0], question: fields[1]}
+			st.logs = appendLog(st.logs, fields[1])
+		}
+		return m, nil
 	}
 
 	clean := cleanLine(msg.line)
@@ -1061,10 +1081,35 @@ func (m stepsModel) applyLine(msg lineMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// answerConfirm resuelve la pregunta en vivo y desbloquea al proceso hijo.
+func (m stepsModel) answerConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "enter", "y", "s":
+		m.writeConfirm(true)
+		m.ask = nil
+	case "esc", "n":
+		m.writeConfirm(false)
+		m.ask = nil
+	}
+	return m, nil
+}
+
+// writeConfirm deja la respuesta en $NUI_STATE_DIR/confirm-<id>.env, que es
+// lo que el paso Python espera (common.confirm).
+func (m stepsModel) writeConfirm(yes bool) {
+	if m.ask == nil || m.stateDir == "" {
+		return
+	}
+	_ = os.MkdirAll(m.stateDir, 0o700)
+	path := filepath.Join(m.stateDir, "confirm-"+m.ask.id+".env")
+	_ = os.WriteFile(path, []byte(fmt.Sprintf("confirm=%t\n", yes)), 0o600)
+}
+
 func (m stepsModel) finishStep(msg stepDoneMsg) (tea.Model, tea.Cmd) {
 	if msg.idx >= len(m.steps) {
 		return m, nil
 	}
+	m.ask = nil
 	st := &m.steps[msg.idx]
 	st.percent = 1
 
@@ -1671,6 +1716,13 @@ func (m stepsModel) viewIndex() int {
 }
 
 func (m stepsModel) viewFooter(w int) string {
+	if m.ask != nil {
+		q := truncate(m.ask.question, maxInt(10, w-46))
+		line := stFootTxt.Render(q+"  ") + stFootKey.Render("[enter]") + " " +
+			stFootTxt.Render("comprobar") + " " + stFootSep.Render("•") + " " +
+			stFootKey.Render("[n]") + " " + stFootTxt.Render("omitir")
+		return lipgloss.NewStyle().MaxWidth(w).Render(" " + line)
+	}
 	if m.formActive && m.focusSteps {
 		keys := [][2]string{{"↑/↓", "navegar pasos"}, {"enter", "detalle"}, {"tab/esc", "volver al formulario"}, {"q", "salir"}}
 		parts := make([]string, 0, len(keys))
