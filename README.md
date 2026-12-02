@@ -35,13 +35,14 @@ banderas van despues del `-`:
 3.9+ instalado:
 
 ```powershell
-irm https://raw.githubusercontent.com/ChaminnPM/enviroment-dotfiles/main/install.py | python -
+irm https://raw.githubusercontent.com/ChaminnPM/enviroment-dotfiles/main/install.py | py -3 -
 ```
 
-Sin Python no hay one-liner: instálalo primero (comando en
-[Prerequisitos](#prerequisitos)), abre una terminal nueva y ejecuta la misma
-línea. En Linux/WSL se asume curl y Python 3.9+ (sin `curl | bash` y sin
-PowerShell).
+`py` (el launcher de Python) viene con el instalador oficial; si prefieres
+`python -`, comprueba que no sea el alias de la Microsoft Store. Sin Python no
+hay one-liner: instálalo primero (comando en [Prerequisitos](#prerequisitos)),
+abre una terminal nueva y ejecuta la misma línea. En Linux/WSL se asume curl y
+Python 3.9+ (sin `curl | bash` y sin PowerShell).
 
 El launcher verifica `bin/SHA256SUMS`, extrae `nui` y ejecuta `plan.json`. El
 checkout queda en `~/.config/enviroment-dotfiles/src` y se reutiliza en la

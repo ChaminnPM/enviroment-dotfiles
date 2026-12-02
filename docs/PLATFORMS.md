@@ -4,7 +4,7 @@
 |---|---|---|
 | Linux (Debian/Ubuntu, Fedora/RHEL, Arch, openSUSE, Alpine) | Soportado | `curl -fsSL .../install.py \| python3 -` (Python 3.9+; detecta `apt-get`, `dnf`, `pacman`, `zypper` o `apk`) |
 | WSL 1 / WSL 2 | Soportado | El mismo one-liner de `install.py`; se trata como Linux |
-| Windows nativo (10 22H2+ / 11, x64) | Soportado | `irm .../install.py \| python -` (con Python 3.9+; ver [`WINDOWS.md`](WINDOWS.md)) |
+| Windows nativo (10 22H2+ / 11, x64) | Soportado | `irm .../install.py \| py -3 -` (con Python 3.9+; ver [`WINDOWS.md`](WINDOWS.md)) |
 | Windows nativo ARM64 | Best-effort | Mismo instalador; no se prueba en CI |
 | macOS | No soportado | — |
 | BSD / otros Unix | No soportado | — |

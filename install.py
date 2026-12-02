@@ -3,7 +3,7 @@
 
 No usa Bash ni PowerShell: extrae el binario nui con gzip y ejecuta
 `nui install`. En Linux/WSL se ejecuta directo o por stdin
-(`curl -fsSL .../install.py | python3 -`, en Windows `irm ... | python -`).
+(`curl -fsSL .../install.py | python3 -`, en Windows `irm ... | py -3 -`).
 """
 
 from __future__ import annotations

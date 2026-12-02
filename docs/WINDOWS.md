@@ -20,11 +20,13 @@ y sin Git Bash: el motor es Python y `nui` ejecuta los pasos. El contrato esta e
 ## Instalacion
 
 ```powershell
-irm https://raw.githubusercontent.com/ChaminnPM/enviroment-dotfiles/main/install.py | python -
+irm https://raw.githubusercontent.com/ChaminnPM/enviroment-dotfiles/main/install.py | py -3 -
 ```
 
-Sin Python no hay one-liner: instálalo primero con el comando de la tabla de
-requisitos, abre una terminal nueva y repite la línea. `install.py` clona el
+`py -3` es el launcher oficial (`py.exe`); si usas `python -` verifica que no
+sea el alias de la Microsoft Store (`python --version` debe responder una
+versión). Sin Python no hay one-liner: instálalo primero con el comando de la
+tabla de requisitos, abre una terminal nueva y repite la línea. `install.py` clona el
 repo en `~/.config/enviroment-dotfiles/src` (o usa `--repo-dir <ruta>`),
 verifica `bin/SHA256SUMS`, extrae `nui.exe` y lanza el plan. Modificadores:
 `--dry-run`, `--only "Tema"`, `--plain`, `--non-interactive`, `--ref <rama|tag>`
