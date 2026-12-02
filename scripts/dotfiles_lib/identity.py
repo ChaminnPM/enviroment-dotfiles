@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import time
 import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -289,7 +290,7 @@ def _migrate_legacy(accounts: list[Account], results: dict[str, str]) -> bool:
     has_content = legacy.is_dir() and any(legacy.iterdir())
     migrate = os.environ.get("GIT_MIGRATE_LEGACY", "0") == "1"
     if len(accounts) == 1 and has_content and not migrate and not common.PANEL:
-        migrate = common.confirm("legacy", f"Mover el contenido de {legacy} a {accounts[0].folder}?")
+        migrate = common.confirm(f"Mover el contenido de {legacy} a {accounts[0].folder}?")
     if len(accounts) == 1 and has_content and migrate:
         target = accounts[0].folder
         if target.resolve() == legacy.resolve():
@@ -478,6 +479,21 @@ def _show_key(title: str, pub: Path, url: str) -> None:
     log("Pega la llave como una NUEVA llave SSH en la plataforma")
 
 
+def _wait_auth(target: str, timeout: int = 120, interval: int = 5) -> bool:
+    """Sin prompt en el panel: reintenta ssh -T hasta que registres la llave."""
+    if not common.have("ssh"):
+        warn("No se encontro ssh en PATH; no se puede comprobar la llave")
+        return False
+    log(f"Esperando a que registres la llave (ssh -T a {target} cada {interval}s, max {timeout}s)")
+    deadline = time.time() + timeout
+    while True:
+        if ssh_test(target):
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(interval)
+
+
 def register() -> int:
     manifest = load_accounts()
     if not manifest:
@@ -508,7 +524,10 @@ def register() -> int:
             continue
         common.progress(order * 100 // total)
         _show_key(title, pub, platform_url(platform))
-        if common.confirm(f"key-{order}", f"Llave {order}/{total} registrada y guardada en {title}. Comprobar ahora?"):
+        if common.PANEL:
+            ok = _wait_auth(target)
+            log(f"{title}: {'autenticado' if ok else 'sin confirmar; registra la llave y repite el paso'}")
+        elif common.confirm(f"Llave {order}/{total} registrada en {title}. Comprobar ahora?"):
             log(f"{title} {'OK' if ssh_test(target) else 'falla (revisa que la clave este agregada)'}")
         else:
             log(f"Comprobacion de {title} omitida; puedes volver a ejecutar este paso")

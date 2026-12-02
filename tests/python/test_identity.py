@@ -71,5 +71,50 @@ class GitconfigBlockTests(unittest.TestCase):
             self.assertIn("email = e@example.com", text)
 
 
+class ConfirmTests(unittest.TestCase):
+    def test_panel_no_bloquea_esperando_respuesta(self):
+        # El panel no implementa ##confirm: antes esperaba 300s y seguia solo.
+        with mock.patch.object(identity.common, "PANEL", True):
+            self.assertFalse(identity.common.confirm("Probar la llave?"))
+
+
+class WaitAuthTests(unittest.TestCase):
+    def test_reintenta_hasta_autenticar(self):
+        with mock.patch.object(identity, "ssh_test", side_effect=[False, False, True]) as probe, mock.patch.object(
+            identity.time, "sleep"
+        ):
+            self.assertTrue(identity._wait_auth("git@github.com"))
+        self.assertEqual(probe.call_count, 3)
+
+    def test_timeout_devuelve_false(self):
+        with mock.patch.object(identity, "ssh_test", return_value=False), mock.patch.object(identity.time, "sleep"):
+            self.assertFalse(identity._wait_auth("git@github.com", timeout=0))
+
+
+class RegisterPanelTests(unittest.TestCase):
+    def test_registro_termina_sin_confirmacion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            ssh = home / ".ssh"
+            ssh.mkdir()
+            (ssh / "id_ed25519_personal.pub").write_text("ssh-ed25519 AAAA test\n", encoding="utf-8")
+            config = home / ".config" / "enviroment-dotfiles"
+            config.mkdir(parents=True)
+            accounts = config / "git-accounts.json"
+            accounts.write_text(
+                '{"personal": {"platform": "github", "name": "N", "email": "e"}, "accounts": []}',
+                encoding="utf-8",
+            )
+            paths = mock.Mock(home=home, ssh_dir=ssh, accounts=accounts, config=config, repo=ROOT)
+            with (
+                mock.patch.object(identity, "PATHS", paths),
+                mock.patch.object(identity.common, "PANEL", True),
+                mock.patch.object(identity, "ssh_test", return_value=True),
+                mock.patch.object(identity.common, "copy_clipboard", return_value=True),
+                mock.patch.object(identity.common, "open_url", return_value=True),
+            ):
+                self.assertEqual(identity.register(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
